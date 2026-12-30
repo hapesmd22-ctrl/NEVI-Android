@@ -203,6 +203,7 @@ private fun ChatScreen(
     prompt: String,
     onPromptChange: (String) -> Unit,
     onSend: () -> Unit,
+    onMicClick: () -> Unit,
     onQuickPrompt: (String) -> Unit,
     showStatus: Boolean,
     modelStatus: String,
@@ -278,7 +279,8 @@ private fun ChatScreen(
         Composer(
             value = prompt,
             onValueChange = onPromptChange,
-            onSend = onSend
+            onSend = onSend,
+            onMicClick = onMicClick
         )
         Text(
             "NEVI • API Key ছাড়া লোকাল AI",
