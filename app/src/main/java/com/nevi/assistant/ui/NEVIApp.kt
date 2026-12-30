@@ -3,7 +3,10 @@ package com.nevi.assistant.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -46,12 +49,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +72,7 @@ import com.nevi.assistant.ai.AiClient
 import com.nevi.assistant.ai.AiProvider
 import com.nevi.assistant.ai.AiTurn
 import com.nevi.assistant.ai.ApiKeyVault
-import com.nevi.assistant.ai.OfflineVoice
+import com.nevi.assistant.ai.GeminiVoice
 import kotlinx.coroutines.launch
 
 private val Night = Color(0xFF080B14)
@@ -122,17 +127,42 @@ fun NEVIApp() {
                     val pendingIndex = messages.indexOfLast { !it.fromUser && it.text == "NEVI উত্তর তৈরি করছে…" }
                     if (pendingIndex >= 0) messages[pendingIndex] = ChatMessage(answer, false)
                     connectionStatus = if (answer.startsWith("উত্তর তৈরি করা যায়নি:")) answer else "${selectedProvider.label} সংযুক্ত"
-                    OfflineVoice.speak(answer)
+                    val spokenAnswer = answer.substringAfter("〕\\n", answer)\n                    if (ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {\n                        runCatching { GeminiVoice.speak(context.applicationContext, spokenAnswer) }\n                            .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; Gemini Voice ব্যর্থ: ${it.message}" }\n                    } else {\n                        connectionStatus = "উত্তর তৈরি হয়েছে। Gemini Key যোগ করলে স্বাভাবিক Gemini Voice শোনা যাবে।"\n                    }
                 }
             }
         }
     }
 
-    val speechLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) submitMessage(spoken)
+    val currentSubmitMessage by rememberUpdatedState(submitMessage)
+    val speechRecognizer = remember(context) {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+    }
+    DisposableEffect(speechRecognizer) {
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { connectionStatus = "শুনছি—এখন কথা বলুন" }
+            override fun onBeginningOfSpeech() { connectionStatus = "কথা শনাক্ত হচ্ছে…" }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { connectionStatus = "কথা প্রক্রিয়া করা হচ্ছে…" }
+            override fun onError(error: Int) {
+                connectionStatus = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "কথা শোনা যায়নি—আবার চেষ্টা করুন"
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "মাইক্রোফোন অনুমতি প্রয়োজন"
+                    else -> "ভয়েস শনাক্তকরণে সমস্যা হয়েছে (কোড $error)"
+                }
+            }
+            override fun onResults(results: Bundle?) {
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) currentSubmitMessage(spoken)
+                else connectionStatus = "কোনো কথা শনাক্ত হয়নি"
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        onDispose {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        }
     }
     val startSpeechRecognition = {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -140,11 +170,14 @@ fun NEVIApp() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD")
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "বাংলায় কথা বলুন")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
-        try { speechLauncher.launch(intent) }
-        catch (_: Exception) { connectionStatus = "এই ডিভাইসে Speech Recognition সার্ভিস পাওয়া যায়নি" }
+        if (speechRecognizer == null) {
+            connectionStatus = "এই ডিভাইসে Speech Recognition সার্ভিস পাওয়া যায়নি"
+        } else {
+            runCatching { speechRecognizer.startListening(intent) }
+                .onFailure { connectionStatus = "মাইক্রোফোন চালু করা যায়নি: ${it.message}" }
+        }
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -160,7 +193,6 @@ fun NEVIApp() {
         }
     }
 
-    LaunchedEffect(Unit) { OfflineVoice.initialize(context.applicationContext) }
 
     Scaffold(
         containerColor = Night,
