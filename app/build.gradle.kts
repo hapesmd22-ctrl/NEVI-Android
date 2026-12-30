@@ -13,8 +13,8 @@ android {
         applicationId = "com.nevi.assistant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0-Offline-AI"
+        versionCode = 3
+        versionName = "1.2.0-Fast-Voice"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += "arm64-v8a"
