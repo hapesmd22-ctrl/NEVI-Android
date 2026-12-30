@@ -12,8 +12,8 @@ android {
         applicationId = "com.nevi.assistant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3.0-Cloud-AI"
+        versionCode = 5
+        versionName = "1.4.0-Personal-AI"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
