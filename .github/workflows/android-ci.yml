@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, nevi-foundation]
+    branches: [main, nevi-foundation, nevi-02-assistant-ui]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
         uses: android-actions/setup-android@v3
       - name: Install Android platform
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - name: Verify and test
+      - name: Build and run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -43,3 +43,28 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  ui-tests:
+    name: Compose UI tests on Android emulator
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Run instrumented UI tests
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
