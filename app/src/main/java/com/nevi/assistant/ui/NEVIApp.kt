@@ -1,27 +1,45 @@
 package com.nevi.assistant.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,101 +47,236 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+
+private val Night = Color(0xFF080B14)
+private val Panel = Color(0xFF121A2A)
+private val PanelSoft = Color(0xFF18243A)
+private val Cyan = Color(0xFF80DEEA)
+private val Muted = Color(0xFF9AAAC2)
+
+private data class ChatMessage(val text: String, val fromUser: Boolean)
+
+private enum class MainTab(val title: String, val symbol: String) {
+    CHAT("চ্যাট", "✦"),
+    EXPLORE("এক্সপ্লোর", "⌕"),
+    SETTINGS("সেটিংস", "⚙")
+}
 
 @Composable
 fun NEVIApp() {
+    var selectedTab by remember { mutableStateOf(MainTab.CHAT) }
     var prompt by remember { mutableStateOf("") }
-    var response by remember { mutableStateOf("আমি NEVI। আপনার সহকারী অভিজ্ঞতার ভিত্তি প্রস্তুত হচ্ছে।") }
+    var showStatus by remember { mutableStateOf(false) }
+    val messages = remember {
+        mutableStateListOf(
+            ChatMessage("আসসালামু আলাইকুম! আমি NEVI। কীভাবে সাহায্য করতে পারি?", false)
+        )
+    }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Column(
+    Scaffold(
+        containerColor = Night,
+        contentWindowInsets = WindowInsets.ime,
+        bottomBar = {
+            BottomNavigationBar(
+                selected = selectedTab,
+                onSelect = { selectedTab = it }
+            )
+        }
+    ) { innerPadding ->
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color(0xFF101A31),
-                            androidx.compose.ui.graphics.Color(0xFF080B14),
-                            androidx.compose.ui.graphics.Color(0xFF080B14)
-                        )
+                        listOf(Color(0xFF111C32), Night, Night)
                     )
                 )
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(innerPadding)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("NEVI", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 4.sp)
-                Text("FOUNDATION 01", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp, letterSpacing = 1.5.sp)
-            }
-
-            Spacer(Modifier.height(42.dp))
-            NeviOrb()
-            Spacer(Modifier.height(28.dp))
-            Text("আপনার AI সহকারী", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "কথা বলুন, লিখুন—NEVI প্রস্তুত হচ্ছে",
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                fontSize = 14.sp
-            )
-            Spacer(Modifier.height(30.dp))
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = androidx.compose.ui.graphics.Color(0xFF121B2B),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text(
-                    response,
-                    modifier = Modifier.padding(18.dp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    lineHeight = 23.sp
+            when (selectedTab) {
+                MainTab.CHAT -> ChatScreen(
+                    messages = messages,
+                    prompt = prompt,
+                    onPromptChange = { prompt = it },
+                    onSend = {
+                        val clean = prompt.trim()
+                        if (clean.isNotEmpty()) {
+                            messages.add(ChatMessage(clean, true))
+                            messages.add(
+                                ChatMessage(
+                                    "আপনার বার্তাটি পেয়েছি। NEVI-এর AI সার্ভিস এখনো যুক্ত করা হয়নি—এটি UI preview mode। পরবর্তী AI integration ধাপে বাস্তব উত্তর চালু হবে।",
+                                    false
+                                )
+                            )
+                            prompt = ""
+                        }
+                    },
+                    onQuickPrompt = { prompt = it },
+                    showStatus = showStatus,
+                    onStatusClick = { showStatus = !showStatus }
+                )
+                MainTab.EXPLORE -> ExploreScreen(
+                    onPrompt = {
+                        selectedTab = MainTab.CHAT
+                        prompt = it
+                    }
+                )
+                MainTab.SETTINGS -> SettingsScreen(
+                    onStatusClick = { showStatus = !showStatus },
+                    showStatus = showStatus
                 )
             }
+        }
+    }
+}
 
-            Spacer(Modifier.weight(1f))
-            OutlinedTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("এখানে লিখুন…") },
-                shape = RoundedCornerShape(18.dp),
-                maxLines = 3
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    response = if (prompt.isBlank()) {
-                        "আপনার বার্তাটি লিখুন। AI সংযোগ পরবর্তী মাইলস্টোনে যুক্ত হবে।"
-                    } else {
-                        "আপনার বার্তা গ্রহণ করা হয়েছে: “$prompt”\n\nএটি এখন Foundation demo mode। বাস্তব AI উত্তর দিতে নিরাপদ backend সংযোগ প্রয়োজন।"
-                    }
-                    prompt = ""
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+@Composable
+private fun ChatScreen(
+    messages: List<ChatMessage>,
+    prompt: String,
+    onPromptChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onQuickPrompt: (String) -> Unit,
+    showStatus: Boolean,
+    onStatusClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp)
+            .padding(top = 14.dp, bottom = 8.dp)
+    ) {
+        Header(onStatusClick = onStatusClick)
+        AnimatedVisibility(showStatus) {
+            StatusPanel()
+        }
+        if (messages.size == 1) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("শুরু করুন", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(18.dp))
+                NeviOrb()
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "আপনার প্রতিদিনের AI সহকারী",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    "ভাবনা, লেখা ও কাজ—সবকিছু এক জায়গায়",
+                    color = Muted,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(22.dp))
+                MessageBubble(message = messages.first())
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    "শুরু করতে পারেন",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(10.dp))
+                QuickPromptGrid(onSelect = onQuickPrompt)
+                Spacer(Modifier.height(12.dp))
             }
-            TextButton(onClick = { response = "NEVI Foundation 1.0.0 • AI provider এখনো সংযুক্ত নয়।" }) {
-                Text("অ্যাপের অবস্থা", color = MaterialTheme.colorScheme.primary)
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                reverseLayout = false,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                itemsIndexed(messages) { _, message ->
+                    MessageBubble(message = message)
+                }
             }
+        }
+        Composer(
+            value = prompt,
+            onValueChange = onPromptChange,
+            onSend = onSend
+        )
+        Text(
+            "NEVI এখন Preview Mode-এ চলছে",
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 7.dp),
+            color = Muted.copy(alpha = 0.65f),
+            fontSize = 10.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun Header(onStatusClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Brush.linearGradient(listOf(Cyan, Color(0xFF6B73FF)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("N", color = Night, fontWeight = FontWeight.Black, fontSize = 22.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("NEVI", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Text("PERSONAL AI", color = Muted, fontSize = 9.sp, letterSpacing = 1.7.sp)
+            }
+        }
+        Surface(
+            color = Color(0xFF16283A),
+            shape = CircleShape,
+            modifier = Modifier.clickable(onClick = onStatusClick)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(Cyan))
+                Spacer(Modifier.width(7.dp))
+                Text("প্রিভিউ", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusPanel() {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+        color = Panel,
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text("NEVI Foundation • 1.0.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
+            Text("UI preview সক্রিয়। AI, Voice ও Camera সার্ভিস এখনো সংযুক্ত নয়।", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
         }
     }
 }
@@ -132,43 +285,324 @@ fun NEVIApp() {
 private fun NeviOrb() {
     val transition = rememberInfiniteTransition(label = "nevi-orb")
     val pulse by transition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.08f,
+        initialValue = 0.94f,
+        targetValue = 1.06f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1800),
+            animation = tween(1900),
             repeatMode = RepeatMode.Reverse
         ),
         label = "orb-pulse"
     )
     Box(
         modifier = Modifier
-            .size(184.dp)
-            .clip(CircleShape)
+            .size(202.dp)
             .background(
                 Brush.radialGradient(
                     listOf(
-                        androidx.compose.ui.graphics.Color(0xFFB9F7FF).copy(alpha = 0.95f),
-                        androidx.compose.ui.graphics.Color(0xFF4DD0E1).copy(alpha = 0.75f),
-                        androidx.compose.ui.graphics.Color(0xFF536DFE).copy(alpha = 0.45f),
-                        androidx.compose.ui.graphics.Color.Transparent
+                        Color(0xFF5CE6F5).copy(alpha = 0.17f),
+                        Color(0xFF6A6EFF).copy(alpha = 0.10f),
+                        Color.Transparent
                     )
-                )
+                ),
+                CircleShape
             ),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            modifier = Modifier
-                .size((104 * pulse).dp)
-                .clip(CircleShape)
+            Modifier
+                .size((142 * pulse).dp)
                 .background(
-                    Brush.linearGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color(0xFFE0FBFF),
-                            androidx.compose.ui.graphics.Color(0xFF55DDEB),
-                            androidx.compose.ui.graphics.Color(0xFF675BFF)
-                        )
+                    Brush.radialGradient(
+                        listOf(Color(0xFFD9FCFF), Color(0xFF63DDEA), Color(0xFF5667F5), Color.Transparent)
+                    ),
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier
+                    .size((67 * pulse).dp)
+                    .background(
+                        Brush.linearGradient(listOf(Color(0xFFF0FFFF), Color(0xFF6CE4F1), Color(0xFF6B63E8))),
+                        CircleShape
                     )
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickPromptGrid(onSelect: (String) -> Unit) {
+    val prompts = listOf(
+        "✎" to "একটি লেখা তৈরি করো",
+        "◈" to "কোনো বিষয় বুঝিয়ে দাও",
+        "⌁" to "আজকের কাজ সাজাও",
+        "◎" to "নতুন আইডিয়া দাও"
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        prompts.chunked(2).forEach { rowItems ->
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                rowItems.forEach { item ->
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onSelect(item.second) },
+                        color = Panel,
+                        shape = RoundedCornerShape(15.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(item.first, color = Cyan, fontSize = 18.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(item.second, color = Color(0xFFDCE7F7), fontSize = 11.sp, lineHeight = 15.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(message: ChatMessage) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.88f),
+            color = if (message.fromUser) Color(0xFF203B55) else Panel,
+            shape = RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomEnd = if (message.fromUser) 5.dp else 18.dp,
+                bottomStart = if (message.fromUser) 18.dp else 5.dp
+            )
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                if (!message.fromUser) {
+                    Text("NEVI", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Spacer(Modifier.height(5.dp))
+                }
+                Text(message.text, color = Color(0xFFEAF2FF), fontSize = 13.sp, lineHeight = 20.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Composer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSend: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = PanelSoft,
+        shape = RoundedCornerShape(22.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("NEVI-কে কিছু জিজ্ঞেস করুন…", fontSize = 12.sp, color = Muted) },
+                maxLines = 4,
+                shape = RoundedCornerShape(16.dp)
+            )
+            Spacer(Modifier.width(7.dp))
+            Button(
+                onClick = onSend,
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Cyan)
+            ) {
+                Text("➤", color = Night, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreScreen(onPrompt: (String) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 18.dp)
+    ) {
+        Text("এক্সপ্লোর", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("NEVI দিয়ে কী কী করতে পারবেন", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(20.dp))
+        FeatureCard("✎", "লেখালেখি", "বার্তা, পরিকল্পনা, সারাংশ ও সৃজনশীল খসড়া", Cyan) {
+            onPrompt("আমাকে একটি সুন্দর লেখার খসড়া তৈরি করতে সাহায্য করো")
+        }
+        FeatureCard("◈", "শেখা ও ব্যাখ্যা", "কঠিন বিষয় সহজ ভাষায় বুঝে নিন", Color(0xFFB39DDB)) {
+            onPrompt("একটি কঠিন বিষয় সহজ বাংলায় বুঝিয়ে দাও")
+        }
+        FeatureCard("⌁", "পরিকল্পনা", "কাজের তালিকা ও সময় ব্যবস্থাপনা", Color(0xFFFFC078)) {
+            onPrompt("আমার কাজগুলো গুছিয়ে একটি পরিকল্পনা তৈরি করো")
+        }
+        FeatureCard("◎", "আইডিয়া", "নতুন ধারণা ও সমস্যা সমাধানের সহায়তা", Color(0xFF8CE0B5)) {
+            onPrompt("আমাকে কিছু নতুন আইডিয়া দাও")
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            color = Panel,
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Text(
+                "নোট: এই স্ক্রিনটি UI preview। প্রতিটি AI ফিচার পরবর্তী ধাপে নিরাপদ backend-এর সঙ্গে যুক্ত হবে।",
+                modifier = Modifier.padding(16.dp),
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 17.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeatureCard(
+    symbol: String,
+    title: String,
+    description: String,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 11.dp).clickable(onClick = onClick),
+        color = Panel,
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(17.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(43.dp).clip(RoundedCornerShape(13.dp)).background(accent.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(symbol, color = accent, fontSize = 21.sp)
+            }
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(description, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+            Text("›", color = accent, fontSize = 25.sp)
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(onStatusClick: () -> Unit, showStatus: Boolean) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp)
+    ) {
+        Text("সেটিংস", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("NEVI অভিজ্ঞতা ও অ্যাপের তথ্য", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(20.dp))
+        SettingRow("ভাষা", "বাংলা • English")
+        SettingRow("রঙের ধরন", "Dark futuristic")
+        SettingRow("অ্যাপ সংস্করণ", "1.0.0 • Foundation")
+        SettingRow("AI সংযোগ", "এখনো যুক্ত হয়নি")
+        SettingRow("Voice ও Camera", "পরবর্তী মাইলস্টোনে")
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable(onClick = onStatusClick),
+            color = Panel,
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("সিস্টেমের অবস্থা", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (showStatus) "Preview mode সক্রিয় • AI provider অনুপস্থিত" else "বিস্তারিত দেখতে চাপ দিন",
+                    color = Muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 5.dp)
                 )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "গোপনীয়তা: প্রয়োজনীয় অনুমতি ছাড়া NEVI মাইক্রোফোন, ক্যামেরা বা স্ক্রিন ব্যবহার করবে না।",
+            color = Muted,
+            fontSize = 11.sp,
+            lineHeight = 17.sp
         )
+    }
+}
+
+@Composable
+private fun SettingRow(label: String, value: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp),
+        color = Panel,
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(value, color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun BottomNavigationBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
+    Surface(
+        color = Color(0xFF0D1422),
+        shadowElevation = 14.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 9.dp,
+                    bottom = 9.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                ),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MainTab.entries.forEach { tab ->
+                val active = selected == tab
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(13.dp))
+                        .clickable { onSelect(tab) }
+                        .padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        tab.symbol,
+                        color = if (active) Cyan else Muted,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        tab.title,
+                        color = if (active) Cyan else Muted,
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
     }
 }
