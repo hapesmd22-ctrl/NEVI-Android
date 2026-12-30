@@ -1,5 +1,11 @@
 package com.nevi.assistant.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -57,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.nevi.assistant.ai.LocalAi
+import com.nevi.assistant.ai.OfflineVoice
 import kotlinx.coroutines.launch
 
 private val Night = Color(0xFF080B14)
@@ -81,14 +88,62 @@ fun NEVIApp() {
     var modelStatus by remember { mutableStateOf("লোকাল মডেল প্রস্তুত হচ্ছে…") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        modelStatus = try { LocalAi.prepare(context.applicationContext) }
-        catch (e: Exception) { "লোকাল AI চালু হয়নি: " + (e.message ?: "অজানা সমস্যা") }
-    }
     val messages = remember {
         mutableStateListOf(
             ChatMessage("আসসালামু আলাইকুম! আমি NEVI। কীভাবে সাহায্য করতে পারি?", false)
         )
+    }
+    val submitMessage: (String) -> Unit = { raw ->
+        val clean = raw.trim()
+        if (clean.isNotEmpty()) {
+            messages.add(ChatMessage(clean, true))
+            messages.add(ChatMessage("NEVI উত্তর তৈরি করছে…", false))
+            scope.launch {
+                val answer = try { LocalAi.answer(clean) }
+                catch (e: Exception) { "উত্তর তৈরি করা যায়নি: " + (e.message ?: "অজানা সমস্যা") }
+                val pendingIndex = messages.indexOfLast { !it.fromUser && it.text == "NEVI উত্তর তৈরি করছে…" }
+                if (pendingIndex >= 0) messages[pendingIndex] = ChatMessage(answer, false)
+                OfflineVoice.speak(answer)
+            }
+        }
+    }
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+        if (!spoken.isNullOrBlank()) submitMessage(spoken)
+    }
+    val startSpeechRecognition = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "বাংলায় কথা বলুন")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try { speechLauncher.launch(intent) }
+        catch (_: Exception) { modelStatus = "এই ডিভাইসে Speech Recognition সার্ভিস পাওয়া যায়নি" }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startSpeechRecognition()
+        else modelStatus = "ভয়েস ব্যবহারের জন্য মাইক্রোফোন অনুমতি প্রয়োজন"
+    }
+    val onMicClick = {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startSpeechRecognition()
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    LaunchedEffect(Unit) {
+        OfflineVoice.initialize(context.applicationContext)
+        modelStatus = try { LocalAi.prepare(context.applicationContext) }
+        catch (e: Exception) { "লোকাল AI চালু হয়নি: " + (e.message ?: "অজানা সমস্যা") }
     }
 
     Scaffold(
@@ -117,19 +172,10 @@ fun NEVIApp() {
                     prompt = prompt,
                     onPromptChange = { prompt = it },
                     onSend = {
-                        val clean = prompt.trim()
-                        if (clean.isNotEmpty()) {
-                            messages.add(ChatMessage(clean, true))
-                            messages.add(ChatMessage("NEVI উত্তর তৈরি করছে…", false))
-                            prompt = ""
-                            scope.launch {
-                                val answer = try { LocalAi.answer(clean) }
-                                catch (e: Exception) { "উত্তর তৈরি করা যায়নি: " + (e.message ?: "অজানা সমস্যা") }
-                                val pendingIndex = messages.indexOfLast { !it.fromUser && it.text == "NEVI উত্তর তৈরি করছে…" }
-                                if (pendingIndex >= 0) messages[pendingIndex] = ChatMessage(answer, false)
-                            }
-                        }
+                        submitMessage(prompt)
+                        prompt = ""
                     },
+                    onMicClick = onMicClick,
                     onQuickPrompt = { prompt = it },
                     showStatus = showStatus,
                     modelStatus = modelStatus,
@@ -437,7 +483,17 @@ private fun Composer(
                 maxLines = 4,
                 shape = RoundedCornerShape(16.dp)
             )
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(5.dp))
+            Button(
+                onClick = onMicClick,
+                modifier = Modifier.size(44.dp),
+                shape = CircleShape,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B55))
+            ) {
+                Text("🎙", fontSize = 18.sp)
+            }
+            Spacer(Modifier.width(5.dp))
             Button(
                 onClick = onSend,
                 modifier = Modifier.size(48.dp),
