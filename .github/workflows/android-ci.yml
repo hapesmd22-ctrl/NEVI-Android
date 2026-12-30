@@ -34,14 +34,21 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-      - name: Install Android platform
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android platform and native toolchain
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Download embedded Qwen3 model
+        run: |
+          mkdir -p app/src/main/assets
+          curl -L --fail --retry 3 --retry-delay 5 \
+            "https://huggingface.co/tauqir02/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf?download=true" \
+            -o app/src/main/assets/nevi-qwen3-0.6b-q4_k_m.gguf
+          test "$(stat -c%s app/src/main/assets/nevi-qwen3-0.6b-q4_k_m.gguf)" -gt 450000000
       - name: Build app, run unit tests and compile UI tests
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: NEVI-debug-apk
+          name: NEVI-offline-AI-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
