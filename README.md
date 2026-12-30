@@ -4,7 +4,7 @@ NEVI is a new, standalone Android AI assistant project. It does not reuse the AL
 
 ## Project status
 
-- Milestone: NEVI-01 Foundation
+- Milestone: NEVI-02 Assistant UI (in progress)
 - Application ID: `com.nevi.assistant` (provisional until package validation)
 - Version: `1.0.0` (versionCode `1`)
 - Primary language: Bangla; English support planned
@@ -17,6 +17,18 @@ This repository is public. Never commit API keys, passwords, signing files, keys
 ## Build
 
 Open this project in a compatible Android Studio installation, or use the Android CI workflow. The first milestone establishes the app shell and testable foundation; live AI provider connectivity is not configured yet.
+
+## NEVI-02 UI scope
+
+- Dark assistant home with animated orb and preview status
+- Bangla chat composer, message bubbles, and automatic scroll to latest message
+- Quick prompts and Explore feature cards
+- Settings screen and bottom navigation
+- Compose UI regression tests for navigation, quick prompts, and message submission
+- GitHub Actions pipeline includes debug APK build, unit tests, and emulator UI tests
+- Emulator CI explicitly enables software CPU emulation for runners without hardware acceleration
+
+The current chat response is a clearly labeled preview placeholder; no live AI provider is connected yet.
 
 ## Roadmap
 
