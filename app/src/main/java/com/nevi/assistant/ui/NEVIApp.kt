@@ -129,7 +129,7 @@ fun NEVIApp() {
                     connectionStatus = if (answer.startsWith("উত্তর তৈরি করা যায়নি:")) answer else "${selectedProvider.label} সংযুক্ত"
                     val spokenAnswer = answer.substringAfter("〕\\n", answer)
                     if (ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {
-                        runCatching { GeminiVoice.speak(context.applicationContext, spokenAnswer) }
+                        runCatching { GeminiVoice.speak(context.applicationContext, spokenAnswer, ApiKeyVault.getVoice(context)) }
                             .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; Gemini Voice ব্যর্থ: ${it.message}" }
                     } else {
                         connectionStatus = "উত্তর তৈরি হয়েছে। Gemini Key যোগ করলে স্বাভাবিক Gemini Voice শোনা যাবে।"
@@ -692,12 +692,29 @@ private fun SettingsScreen(
 ) {
     var geminiKey by remember { mutableStateOf("") }
     var groqKey by remember { mutableStateOf("") }
+    var settingsSection by remember { mutableStateOf("main") }
+    var selectedVoice by remember { mutableStateOf(ApiKeyVault.getVoice(LocalContext.current)) }
+    var selectedMode by remember { mutableStateOf(ApiKeyVault.getMode(LocalContext.current)) }
+    val settingsContext = LocalContext.current
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
         Text("সেটিংস", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("AI Provider, API Key ও অ্যাপ অনুমতি", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(20.dp))
+        if (settingsSection == "main") {
+            SettingsAction("API Key", "Gemini ও Groq Key আলাদা সেকশনে পরিচালনা করুন") { settingsSection = "api" }
+            SettingsAction("ভয়েস ও ব্যক্তিত্ব", "কণ্ঠ এবং হাসিখুশি / শিক্ষকসহ কথার ধরন বাছাই") { settingsSection = "voice" }
+            SettingsAction("অনুমতি ও নিয়ন্ত্রণ", "মাইক্রোফোন, স্ক্রিন শেয়ার ও Android অ্যাপ সেটিংস") { settingsSection = "permissions" }
+            SettingRow("অ্যাপ সংস্করণ", "1.4.0 • Personal Assistant")
+            Text(
+                "NEVI প্রয়োজন অনুযায়ী অনুমতি চাইবে। অপ্রয়োজনীয় ফোন অনুমতি একসঙ্গে চাওয়া হবে না।",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp
+            )
+        } else {
+            TextButton(onClick = { settingsSection = "main" }) { Text("← সেটিংসে ফিরে যান", color = Cyan) }
+        }
+        if (settingsSection == "api") {
         Text("AI Provider নির্বাচন", color = Color.White, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp, bottom = 14.dp)) {
             Button(
@@ -751,6 +768,40 @@ private fun SettingsScreen(
             color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
             modifier = Modifier.padding(top = 10.dp, bottom = 18.dp)
         )
+        } else if (settingsSection == "voice") {
+            Text("Gemini কণ্ঠ নির্বাচন", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("প্রাকৃতিক AI কণ্ঠ; Android-এর রোবট TTS ব্যবহার করা হবে না।", color = Muted, fontSize = 11.sp)
+            listOf("Aoede", "Leda", "Kore", "Zephyr").forEach { voice ->
+                Button(
+                    onClick = { selectedVoice = voice; ApiKeyVault.setVoice(settingsContext, voice) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (selectedVoice == voice) Cyan else PanelSoft)
+                ) { Text("$voice ${if (selectedVoice == voice) "✓" else ""}", color = if (selectedVoice == voice) Night else Color.White) }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("ব্যক্তিত্বের ধরন", color = Color.White, fontWeight = FontWeight.SemiBold)
+            listOf("স্বাভাবিক", "হাসিখুশি", "অভিমানী", "রাগী", "শিক্ষক").forEach { mode ->
+                Button(
+                    onClick = { selectedMode = mode; ApiKeyVault.setMode(settingsContext, mode) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (selectedMode == mode) Cyan else PanelSoft)
+                ) { Text("$mode ${if (selectedMode == mode) "✓" else ""}", color = if (selectedMode == mode) Night else Color.White) }
+            }
+        } else if (settingsSection == "permissions") {
+            Text("Android অনুমতি", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("মাইক্রোফোন: লাইভ ভয়েস চালু করলে Android অনুমতি চাইবে।", color = Muted, fontSize = 12.sp)
+            Text("স্ক্রিন শেয়ার: Android-এর নিজস্ব সম্মতি স্ক্রিন ছাড়া স্ক্রিন দেখা যাবে না।", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("অন্য অ্যাপ নিয়ন্ত্রণ: Accessibility অনুমতি আলাদাভাবে চালু করতে হয়; এই সংস্করণে স্বয়ংক্রিয়ভাবে কোনো অ্যাপের ভিতরে কাজ করার দাবি করা হচ্ছে না।", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Button(
+                onClick = {
+                    val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + settingsContext.packageName))
+                    settingsContext.startActivity(intent)
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Cyan)
+            ) { Text("Android App Permission Settings খুলুন", color = Night) }
+        }
     }
 }
 
