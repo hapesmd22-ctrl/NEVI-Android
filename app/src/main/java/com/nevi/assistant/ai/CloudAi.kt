@@ -29,21 +29,15 @@ object ApiKeyVault {
     private const val PROVIDER_PREFS = "nevi_preferences"
     private const val PROVIDER_KEY = "ai_provider"
 
-    fun getProvider(): AiProvider {
-        val value = runCatching {
-            // Provider selection is a preference, not a secret.
-            AiProvider.valueOf(providerPrefsName)
-        }.getOrDefault(AiProvider.GEMINI)
-        return value
+    fun getProvider(context: Context): AiProvider {
+        val value = context.getSharedPreferences(PROVIDER_PREFS, Context.MODE_PRIVATE)
+            .getString(PROVIDER_KEY, AiProvider.GEMINI.name) ?: AiProvider.GEMINI.name
+        return runCatching { AiProvider.valueOf(value) }.getOrDefault(AiProvider.GEMINI)
     }
 
-    private val providerPrefsName: String
-        get() = cachedProvider
-
-    @Volatile private var cachedProvider: String = AiProvider.GEMINI.name
-
-    fun setProvider(provider: AiProvider) {
-        cachedProvider = provider.name
+    fun setProvider(context: Context, provider: AiProvider) {
+        context.getSharedPreferences(PROVIDER_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(PROVIDER_KEY, provider.name).apply()
     }
 
     fun hasKey(context: Context, provider: AiProvider): Boolean =
