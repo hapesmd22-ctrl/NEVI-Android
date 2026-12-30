@@ -23,9 +23,10 @@ object OfflineVoice {
             val candidates = tts.voices.orEmpty()
                 .filter { it.locale.language == "bn" && !it.isNetworkConnectionRequired }
                 .sortedByDescending { it.locale.country.equals("BD", ignoreCase = true) }
-            offlineVoice = candidates.firstOrNull()
-            if (offlineVoice != null) {
-                tts.voice = offlineVoice
+            val selected = candidates.firstOrNull()
+            offlineVoice = selected
+            if (selected != null) {
+                tts.voice = selected
                 tts.setSpeechRate(1.0f)
                 status = "অফলাইন বাংলা ভয়েস প্রস্তুত"
             } else {
