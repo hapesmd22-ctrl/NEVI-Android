@@ -28,7 +28,7 @@ class AssistantUiTest {
         composeRule.onNodeWithText("লাইভ").performClick()
         composeRule.onNodeWithText("লাইভ ভয়েস কথোপকথন").assertIsDisplayed()
         composeRule.onNodeWithText("সেটিংস").performClick()
-        composeRule.onNodeWithText("Gemini API Key").assertIsDisplayed()
+        composeRule.onNodeWithText("API Key").performClick()\n        composeRule.onNodeWithText("Gemini API Key").assertIsDisplayed()
         composeRule.onNodeWithText("Groq API Key").assertIsDisplayed()
     }
 
