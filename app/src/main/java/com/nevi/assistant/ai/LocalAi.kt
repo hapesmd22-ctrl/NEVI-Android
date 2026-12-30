@@ -48,7 +48,7 @@ object LocalAi {
         val prompt = """<|im_start|>system
 তুমি NEVI, একটি সহায়ক AI সহকারী। ব্যবহারকারীকে বাংলায় সংক্ষিপ্ত, স্পষ্ট ও নির্ভুল উত্তর দাও। জানা না থাকলে তা স্বীকার করো।<|im_end|>
 <|im_start|>user
-$userText<|im_end|>
+${userText.take(1200)}<|im_end|>
 <|im_start|>assistant
 """
         nativeGenerate(prompt).trim()
