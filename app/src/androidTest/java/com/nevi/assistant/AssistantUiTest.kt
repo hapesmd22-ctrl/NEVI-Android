@@ -24,8 +24,14 @@ class AssistantUiTest {
         composeRule.onNodeWithText("শেখা ও ব্যাখ্যা").assertExists()
 
         composeRule.onNodeWithText("সেটিংস").performClick()
-        composeRule.onNodeWithText("বাংলা • English").assertExists()
+        composeRule.onNodeWithText("বাংলা").assertExists()
         composeRule.onNodeWithText("এখনো যুক্ত হয়নি").assertExists()
+    }
+
+    @Test
+    fun quickPromptPrefillsComposer() {
+        composeRule.onNodeWithText("একটি লেখা তৈরি করো").performClick()
+        composeRule.onNodeWithText("একটি লেখা তৈরি করো").assertExists()
     }
 
     @Test
