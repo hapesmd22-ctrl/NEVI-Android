@@ -466,7 +466,8 @@ private fun MessageBubble(message: ChatMessage) {
 private fun Composer(
     value: String,
     onValueChange: (String) -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    onMicClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -599,7 +600,7 @@ private fun SettingsScreen(onStatusClick: () -> Unit, showStatus: Boolean, model
         SettingRow("AI সংযোগ", "লোকাল মডেল • API Key নেই")
         SettingRow("মডেল", "Qwen3 0.6B • Q4_K_M")
         SettingRow("মডেলের অবস্থা", modelStatus)
-        SettingRow("Voice ও Camera", "পরবর্তী মাইলস্টোনে")
+        SettingRow("অফলাইন ভয়েস", OfflineVoice.status)
         Surface(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable(onClick = onStatusClick),
             color = Panel,
