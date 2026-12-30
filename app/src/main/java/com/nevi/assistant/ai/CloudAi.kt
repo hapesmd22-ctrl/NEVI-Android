@@ -99,9 +99,32 @@ object AiClient {
             val key = ApiKeyVault.getKey(context, provider)
                 ?: throw IllegalStateException("${provider.label} API Key সেটিংসে যোগ করুন")
             if (turns.isEmpty()) throw IllegalArgumentException("বার্তা খালি")
-            when (provider) {
-                AiProvider.GEMINI -> gemini(key, turns)
-                AiProvider.GROQ -> groq(key, turns)
+            val backup = if (provider == AiProvider.GEMINI) AiProvider.GROQ else AiProvider.GEMINI
+            try {
+                when (provider) {
+                    AiProvider.GEMINI -> gemini(key, turns)
+                    AiProvider.GROQ -> groq(key, turns)
+                }
+            } catch (primaryError: Exception) {
+                val backupKey = ApiKeyVault.getKey(context, backup)
+                if (backupKey.isNullOrBlank()) {
+                    throw IllegalStateException(
+                        "${provider.label} ব্যর্থ হয়েছে এবং ${backup.label} API Key সংরক্ষিত নেই: ${primaryError.message}",
+                        primaryError
+                    )
+                }
+                try {
+                    val fallbackAnswer = when (backup) {
+                        AiProvider.GEMINI -> gemini(backupKey, turns)
+                        AiProvider.GROQ -> groq(backupKey, turns)
+                    }
+                    "〔${backup.label} fallback〕\\n$fallbackAnswer"
+                } catch (backupError: Exception) {
+                    throw IllegalStateException(
+                        "Gemini ও Groq—দুই সংযোগই ব্যর্থ। Primary: ${primaryError.message}; Backup: ${backupError.message}",
+                        backupError
+                    )
+                }
             }
         }
 
