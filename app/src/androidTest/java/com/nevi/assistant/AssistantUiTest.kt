@@ -25,7 +25,7 @@ class AssistantUiTest {
 
         composeRule.onNodeWithText("সেটিংস").performClick()
         composeRule.onNodeWithText("বাংলা").assertIsDisplayed()
-        composeRule.onNodeWithText("এখনো যুক্ত হয়নি").assertIsDisplayed()
+        composeRule.onNodeWithText("লোকাল মডেল • API Key নেই").assertIsDisplayed()
     }
 
     @Test
@@ -36,14 +36,11 @@ class AssistantUiTest {
     }
 
     @Test
-    fun composerAddsUserMessageAndPreviewReply() {
+    fun composerAddsUserMessageWithLocalAiEnabled() {
         composeRule.onNodeWithText("NEVI-কে কিছু জিজ্ঞেস করুন…")
             .performTextInput("পরীক্ষার বার্তা")
         composeRule.onNodeWithText("➤").performClick()
 
         composeRule.onNodeWithText("পরীক্ষার বার্তা").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "আপনার বার্তাটি পেয়েছি। NEVI-এর AI সার্ভিস এখনো যুক্ত করা হয়নি—এটি UI preview mode। পরবর্তী AI integration ধাপে বাস্তব উত্তর চালু হবে।"
-        ).assertIsDisplayed()
     }
 }
