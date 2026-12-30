@@ -26,6 +26,7 @@ Open this project in a compatible Android Studio installation, or use the Androi
 - Settings screen and bottom navigation
 - Compose UI regression tests for navigation, quick prompts, and message submission
 - GitHub Actions pipeline includes debug APK build, unit tests, and emulator UI tests
+- Emulator CI explicitly enables software CPU emulation for runners without hardware acceleration
 
 The current chat response is a clearly labeled preview placeholder; no live AI provider is connected yet.
 
