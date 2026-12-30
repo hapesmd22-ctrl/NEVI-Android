@@ -29,8 +29,9 @@ class AssistantUiTest {
     }
 
     @Test
-    fun quickPromptPrefillsComposer() {
+    fun quickPromptPrefillsComposerAndCanBeSent() {
         composeRule.onNodeWithText("একটি লেখা তৈরি করো").performClick()
+        composeRule.onNodeWithText("➤").performClick()
         composeRule.onNodeWithText("একটি লেখা তৈরি করো").assertIsDisplayed()
     }
 
