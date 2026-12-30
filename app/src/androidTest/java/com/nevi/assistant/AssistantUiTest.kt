@@ -20,13 +20,15 @@ class AssistantUiTest {
     }
 
     @Test
-    fun bottomNavigationOpensExploreAndSettings() {
-        composeRule.onNodeWithText("এক্সপ্লোর").performClick()
-        composeRule.onNodeWithText("শেখা ও ব্যাখ্যা").assertIsDisplayed()
-
+    fun bottomNavigationOpensAllFourSections() {
+        composeRule.onNodeWithText("হোম").assertIsDisplayed()
+        composeRule.onNodeWithText("চ্যাট").performClick()
+        composeRule.onNodeWithText("NEVI-কে কিছু জিজ্ঞেস করুন…").assertIsDisplayed()
+        composeRule.onNodeWithText("লাইভ").performClick()
+        composeRule.onNodeWithText("লাইভ ভয়েস কথোপকথন").assertIsDisplayed()
         composeRule.onNodeWithText("সেটিংস").performClick()
-        composeRule.onNodeWithText("বাংলা").assertIsDisplayed()
-        composeRule.onNodeWithText("লোকাল মডেল • API Key নেই").assertIsDisplayed()
+        composeRule.onNodeWithText("Gemini API Key").assertIsDisplayed()
+        composeRule.onNodeWithText("Groq API Key").assertIsDisplayed()
     }
 
     @Test
@@ -37,11 +39,12 @@ class AssistantUiTest {
     }
 
     @Test
-    fun composerAddsUserMessageWithLocalAiEnabled() {
+    fun composerAddsUserMessageWithoutApiKey() {
         composeRule.onNodeWithText("NEVI-কে কিছু জিজ্ঞেস করুন…")
             .performTextInput("পরীক্ষার বার্তা")
         composeRule.onNodeWithText("➤").performClick()
 
         composeRule.onNodeWithText("পরীক্ষার বার্তা").assertIsDisplayed()
+        composeRule.onNodeWithText("API Key যোগ করতে সেটিংসে যান।").assertIsDisplayed()
     }
 }

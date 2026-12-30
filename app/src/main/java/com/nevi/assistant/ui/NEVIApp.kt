@@ -44,6 +44,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,7 +63,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import com.nevi.assistant.ai.LocalAi
+import com.nevi.assistant.ai.AiClient
+import com.nevi.assistant.ai.AiProvider
+import com.nevi.assistant.ai.AiTurn
+import com.nevi.assistant.ai.ApiKeyVault
 import com.nevi.assistant.ai.OfflineVoice
 import kotlinx.coroutines.launch
 
@@ -75,44 +79,59 @@ private val Muted = Color(0xFF9AAAC2)
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
 private enum class MainTab(val title: String, val symbol: String) {
+    HOME("হোম", "⌂"),
     CHAT("চ্যাট", "✦"),
-    EXPLORE("এক্সপ্লোর", "⌕"),
+    LIVE("লাইভ", "◉"),
     SETTINGS("সেটিংস", "⚙")
 }
 
 @Composable
 fun NEVIApp() {
-    var selectedTab by remember { mutableStateOf(MainTab.CHAT) }
+    var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var prompt by remember { mutableStateOf("") }
     var showStatus by remember { mutableStateOf(false) }
-    var modelStatus by remember { mutableStateOf("লোকাল মডেল প্রস্তুত হচ্ছে…") }
+    var connectionStatus by remember { mutableStateOf("Gemini বা Groq API Key সেট করুন") }
+    var selectedProvider by remember { mutableStateOf(ApiKeyVault.getProvider()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val messages = remember {
-        mutableStateListOf(
-            ChatMessage("আসসালামু আলাইকুম! আমি NEVI। কীভাবে সাহায্য করতে পারি?", false)
-        )
+        mutableStateListOf(ChatMessage("আসসালামু আলাইকুম! আমি NEVI। কীভাবে সাহায্য করতে পারি?", false))
     }
+
     val submitMessage: (String) -> Unit = { raw ->
         val clean = raw.trim()
         if (clean.isNotEmpty()) {
-            messages.add(ChatMessage(clean, true))
-            messages.add(ChatMessage("NEVI উত্তর তৈরি করছে…", false))
-            scope.launch {
-                val answer = try { LocalAi.answer(clean) }
-                catch (e: Exception) { "উত্তর তৈরি করা যায়নি: " + (e.message ?: "অজানা সমস্যা") }
-                val pendingIndex = messages.indexOfLast { !it.fromUser && it.text == "NEVI উত্তর তৈরি করছে…" }
-                if (pendingIndex >= 0) messages[pendingIndex] = ChatMessage(answer, false)
-                OfflineVoice.speak(answer)
+            if (ApiKeyVault.getKey(context, selectedProvider).isNullOrBlank()) {
+                connectionStatus = "${selectedProvider.label} API Key নেই। সেটিংসে Key যোগ করুন।"
+                messages.add(ChatMessage(clean, true))
+                messages.add(ChatMessage("${selectedProvider.label} API Key যোগ করতে সেটিংসে যান।", false))
+            } else {
+                messages.add(ChatMessage(clean, true))
+                messages.add(ChatMessage("NEVI উত্তর তৈরি করছে…", false))
+                val history = messages
+                    .filterNot { !it.fromUser && it.text == "NEVI উত্তর তৈরি করছে…" }
+                    .takeLast(12)
+                    .map { AiTurn(if (it.fromUser) "user" else "assistant", it.text) }
+                scope.launch {
+                    connectionStatus = "${selectedProvider.label} সংযোগ হচ্ছে…"
+                    val answer = try {
+                        AiClient.answer(context.applicationContext, selectedProvider, history)
+                    } catch (e: Exception) {
+                        "উত্তর তৈরি করা যায়নি: ${e.message ?: "অজানা সমস্যা"}"
+                    }
+                    val pendingIndex = messages.indexOfLast { !it.fromUser && it.text == "NEVI উত্তর তৈরি করছে…" }
+                    if (pendingIndex >= 0) messages[pendingIndex] = ChatMessage(answer, false)
+                    connectionStatus = if (answer.startsWith("উত্তর তৈরি করা যায়নি:")) answer else "${selectedProvider.label} সংযুক্ত"
+                    OfflineVoice.speak(answer)
+                }
             }
         }
     }
+
     val speechLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val spoken = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) submitMessage(spoken)
     }
     val startSpeechRecognition = {
@@ -125,13 +144,13 @@ fun NEVIApp() {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
         try { speechLauncher.launch(intent) }
-        catch (_: Exception) { modelStatus = "এই ডিভাইসে Speech Recognition সার্ভিস পাওয়া যায়নি" }
+        catch (_: Exception) { connectionStatus = "এই ডিভাইসে Speech Recognition সার্ভিস পাওয়া যায়নি" }
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) startSpeechRecognition()
-        else modelStatus = "ভয়েস ব্যবহারের জন্য মাইক্রোফোন অনুমতি প্রয়োজন"
+        else connectionStatus = "ভয়েস ব্যবহারের জন্য মাইক্রোফোন অনুমতি প্রয়োজন"
     }
     val onMicClick = {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -140,57 +159,58 @@ fun NEVIApp() {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
-    LaunchedEffect(Unit) {
-        OfflineVoice.initialize(context.applicationContext)
-        modelStatus = try { LocalAi.prepare(context.applicationContext) }
-        catch (e: Exception) { "লোকাল AI চালু হয়নি: " + (e.message ?: "অজানা সমস্যা") }
-    }
+
+    LaunchedEffect(Unit) { OfflineVoice.initialize(context.applicationContext) }
 
     Scaffold(
         containerColor = Night,
         contentWindowInsets = WindowInsets.ime,
-        bottomBar = {
-            BottomNavigationBar(
-                selected = selectedTab,
-                onSelect = { selectedTab = it }
-            )
-        }
+        bottomBar = { BottomNavigationBar(selected = selectedTab, onSelect = { selectedTab = it }) }
     ) { innerPadding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF111C32), Night, Night)
-                    )
-                )
+            modifier = Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0xFF111C32), Night, Night)))
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
+                MainTab.HOME -> HomeScreen(onPrompt = {
+                    selectedTab = MainTab.CHAT
+                    prompt = it
+                })
                 MainTab.CHAT -> ChatScreen(
                     messages = messages,
                     prompt = prompt,
                     onPromptChange = { prompt = it },
-                    onSend = {
-                        submitMessage(prompt)
-                        prompt = ""
-                    },
+                    onSend = { submitMessage(prompt); prompt = "" },
                     onMicClick = onMicClick,
                     onQuickPrompt = { prompt = it },
                     showStatus = showStatus,
-                    modelStatus = modelStatus,
+                    modelStatus = connectionStatus,
                     onStatusClick = { showStatus = !showStatus }
                 )
-                MainTab.EXPLORE -> ExploreScreen(
-                    onPrompt = {
-                        selectedTab = MainTab.CHAT
-                        prompt = it
-                    }
+                MainTab.LIVE -> LiveScreen(
+                    status = connectionStatus,
+                    provider = selectedProvider.label,
+                    onMicClick = onMicClick,
+                    onOpenSettings = { selectedTab = MainTab.SETTINGS }
                 )
                 MainTab.SETTINGS -> SettingsScreen(
-                    onStatusClick = { showStatus = !showStatus },
-                    showStatus = showStatus,
-                    modelStatus = modelStatus
+                    provider = selectedProvider,
+                    onProviderChange = {
+                        selectedProvider = it
+                        ApiKeyVault.setProvider(it)
+                        connectionStatus = "${it.label} নির্বাচিত"
+                    },
+                    connectionStatus = connectionStatus,
+                    onSaveKeys = { gemini, groq ->
+                        if (gemini.isNotBlank()) ApiKeyVault.saveKey(context, AiProvider.GEMINI, gemini)
+                        if (groq.isNotBlank()) ApiKeyVault.saveKey(context, AiProvider.GROQ, groq)
+                        connectionStatus = "API Key ডিভাইসে এনক্রিপ্ট করে সংরক্ষণ করা হয়েছে"
+                    },
+                    onDeleteKey = {
+                        ApiKeyVault.deleteKey(context, it)
+                        connectionStatus = "${it.label} Key মুছে ফেলা হয়েছে"
+                    }
                 )
             }
         }
@@ -283,7 +303,7 @@ private fun ChatScreen(
             onMicClick = onMicClick
         )
         Text(
-            "NEVI • API Key ছাড়া লোকাল AI",
+            "NEVI • Gemini / Groq Cloud AI",
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 7.dp),
@@ -344,7 +364,7 @@ private fun StatusPanel(modelStatus: String) {
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text("NEVI Offline AI • 1.1.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("NEVI Cloud AI • 1.3.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Spacer(Modifier.height(4.dp))
             Text(modelStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
         }
@@ -511,15 +531,15 @@ private fun Composer(
 }
 
 @Composable
-private fun ExploreScreen(onPrompt: (String) -> Unit) {
+private fun HomeScreen(onPrompt: (String) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 18.dp)
     ) {
-        Text("এক্সপ্লোর", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("NEVI দিয়ে কী কী করতে পারবেন", color = Muted, fontSize = 13.sp)
+        Text("হোম", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("আপনার AI সহকারী—এক জায়গায়", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(20.dp))
         FeatureCard("✎", "লেখালেখি", "বার্তা, পরিকল্পনা, সারাংশ ও সৃজনশীল খসড়া", Cyan) {
             onPrompt("আমাকে একটি সুন্দর লেখার খসড়া তৈরি করতে সাহায্য করো")
@@ -584,44 +604,114 @@ private fun FeatureCard(
 }
 
 @Composable
-private fun SettingsScreen(onStatusClick: () -> Unit, showStatus: Boolean, modelStatus: String) {
+private fun LiveScreen(
+    status: String,
+    provider: String,
+    onMicClick: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("লাইভ", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("কথা বলুন, NEVI-র উত্তর শুনুন", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(34.dp))
+        NeviOrb()
+        Spacer(Modifier.height(24.dp))
+        Text("লাইভ ভয়েস কথোপকথন", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "মাইক্রোফোনে চাপ দিয়ে বাংলায় কথা বলুন। কথাটি চ্যাটে পাঠানো হবে এবং AI উত্তর ভয়েসে শোনানো হবে।",
+            color = Muted, fontSize = 12.sp, lineHeight = 19.sp, textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(22.dp))
+        Button(
+            onClick = onMicClick,
+            shape = CircleShape,
+            modifier = Modifier.size(76.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Cyan)
+        ) { Text("🎙", color = Night, fontSize = 28.sp) }
+        Spacer(Modifier.height(18.dp))
+        Text("Provider: $provider", color = Cyan, fontSize = 12.sp)
+        Text(status, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(18.dp))
+        TextButton(onClick = onOpenSettings) { Text("API Key সেটিংস", color = Cyan) }
+        Text(
+            "নোট: ভয়েস ইনপুট Android-এর Speech Recognition সার্ভিস ব্যবহার করে; এটি ধারাবাহিক real-time streaming নয়।",
+            color = Muted, fontSize = 10.sp, lineHeight = 16.sp, textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    provider: AiProvider,
+    onProviderChange: (AiProvider) -> Unit,
+    connectionStatus: String,
+    onSaveKeys: (String, String) -> Unit,
+    onDeleteKey: (AiProvider) -> Unit
+) {
+    var geminiKey by remember { mutableStateOf("") }
+    var groqKey by remember { mutableStateOf("") }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
         Text("সেটিংস", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("NEVI অভিজ্ঞতা ও অ্যাপের তথ্য", color = Muted, fontSize = 13.sp)
+        Text("AI Provider, API Key ও অ্যাপ অনুমতি", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(20.dp))
-        SettingRow("প্রাথমিক ভাষা", "বাংলা")
-        SettingRow("রঙের ধরন", "Dark futuristic")
-        SettingRow("অ্যাপ সংস্করণ", "1.1.0 • Offline AI")
-        SettingRow("AI সংযোগ", "লোকাল মডেল • API Key নেই")
-        SettingRow("মডেল", "Qwen3 0.6B • Q4_K_M")
-        SettingRow("মডেলের অবস্থা", modelStatus)
-        SettingRow("অফলাইন ভয়েস", OfflineVoice.status)
+        Text("AI Provider নির্বাচন", color = Color.White, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp, bottom = 14.dp)) {
+            Button(
+                onClick = { onProviderChange(AiProvider.GEMINI) },
+                colors = ButtonDefaults.buttonColors(containerColor = if (provider == AiProvider.GEMINI) Cyan else PanelSoft)
+            ) { Text("Gemini", color = if (provider == AiProvider.GEMINI) Night else Color.White) }
+            Button(
+                onClick = { onProviderChange(AiProvider.GROQ) },
+                colors = ButtonDefaults.buttonColors(containerColor = if (provider == AiProvider.GROQ) Cyan else PanelSoft)
+            ) { Text("Groq", color = if (provider == AiProvider.GROQ) Night else Color.White) }
+        }
+        Text("Gemini API Key", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = geminiKey, onValueChange = { geminiKey = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+            placeholder = { Text(if (ApiKeyVault.hasKey(LocalContext.current, AiProvider.GEMINI)) "Key সংরক্ষিত আছে — নতুন Key দিলে প্রতিস্থাপন হবে" else "Gemini API Key লিখুন") },
+            singleLine = true, visualTransformation = PasswordVisualTransformation()
+        )
+        TextButton(onClick = { onDeleteKey(AiProvider.GEMINI) }) { Text("Gemini Key মুছুন", color = Muted) }
+        Spacer(Modifier.height(8.dp))
+        Text("Groq API Key", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = groqKey, onValueChange = { groqKey = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+            placeholder = { Text(if (ApiKeyVault.hasKey(LocalContext.current, AiProvider.GROQ)) "Key সংরক্ষিত আছে — নতুন Key দিলে প্রতিস্থাপন হবে" else "Groq API Key লিখুন") },
+            singleLine = true, visualTransformation = PasswordVisualTransformation()
+        )
+        TextButton(onClick = { onDeleteKey(AiProvider.GROQ) }) { Text("Groq Key মুছুন", color = Muted) }
+        Button(
+            onClick = { onSaveKeys(geminiKey.trim(), groqKey.trim()); geminiKey = ""; groqKey = "" },
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Cyan)
+        ) { Text("API Key সংরক্ষণ করুন", color = Night, fontWeight = FontWeight.Bold) }
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable(onClick = onStatusClick),
-            color = Panel,
-            shape = RoundedCornerShape(16.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            color = Panel, shape = RoundedCornerShape(14.dp)
         ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("সিস্টেমের অবস্থা", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (showStatus) modelStatus else "বিস্তারিত দেখতে চাপ দিন",
-                    color = Muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 5.dp)
-                )
+            Column(Modifier.padding(14.dp)) {
+                Text("সংযোগের অবস্থা", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(connectionStatus, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
+        SettingRow("প্রাথমিক ভাষা", "বাংলা")
+        SettingRow("রঙের ধরন", "Dark futuristic")
+        SettingRow("অ্যাপ সংস্করণ", "1.3.0 • Cloud AI")
+        SettingRow("মাইক্রোফোন", "ব্যবহারের সময় অনুমতি চাইবে")
+        SettingRow("ইন্টারনেট", "AI API ব্যবহারে প্রয়োজন")
         Text(
-            "গোপনীয়তা: প্রয়োজনীয় অনুমতি ছাড়া NEVI মাইক্রোফোন, ক্যামেরা বা স্ক্রিন ব্যবহার করবে না।",
-            color = Muted,
-            fontSize = 11.sp,
-            lineHeight = 17.sp
+            "API Key এই ডিভাইসে Android Keystore-ভিত্তিক এনক্রিপশনে রাখা হয়। তবু সরাসরি মোবাইল অ্যাপ থেকে API ব্যবহার করলে Key সম্পূর্ণ গোপন রাখা যায় না। Key কখনো অন্য কারও সঙ্গে শেয়ার করবেন না। API অ্যাকাউন্ট/বিলিং ব্যবস্থাপনা প্রয়োজন হলে অভিভাবক বা অনুমোদিত প্রাপ্তবয়স্কের সহায়তা নিন।",
+            color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+            modifier = Modifier.padding(top = 10.dp, bottom = 18.dp)
         )
     }
 }

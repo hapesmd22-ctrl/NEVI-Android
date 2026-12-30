@@ -7,24 +7,14 @@ plugins {
 android {
     namespace = "com.nevi.assistant"
     compileSdk = 36
-    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.nevi.assistant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2.0-Fast-Voice"
+        versionCode = 4
+        versionName = "1.3.0-Cloud-AI"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk {
-            abiFilters += "arm64-v8a"
-        }
-        externalNativeBuild {
-            cmake {
-                cppFlags += listOf("-std=c++17")
-                arguments += listOf("-DANDROID_STL=c++_shared")
-            }
-        }
     }
 
     buildTypes {
@@ -36,17 +26,6 @@ android {
                 "proguard-rules.pro"
             )
         }
-    }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
-
-    androidResources {
-        noCompress += "gguf"
     }
 
     compileOptions {
