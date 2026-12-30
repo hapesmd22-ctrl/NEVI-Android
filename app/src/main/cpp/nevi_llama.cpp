@@ -31,9 +31,9 @@ Java_com_nevi_assistant_ai_LocalAi_nativeLoad(JNIEnv *env, jobject, jstring jpat
         return JNI_FALSE;
     }
     llama_context_params cp = llama_context_default_params();
-    cp.n_ctx = 1024;
-    cp.n_batch = 256;
-    cp.n_ubatch = 128;
+    cp.n_ctx = 768;
+    cp.n_batch = 192;
+    cp.n_ubatch = 96;
     cp.n_threads = 4;
     cp.n_threads_batch = 4;
     g_context = llama_init_from_model(g_model, cp);
@@ -90,7 +90,7 @@ Java_com_nevi_assistant_ai_LocalAi_nativeGenerate(JNIEnv *env, jobject, jstring 
 
     std::string output;
     char piece[512];
-    for (int i = 0; i < 160; ++i) {
+    for (int i = 0; i < 120; ++i) {
         llama_token token = llama_sampler_sample(sampler, g_context, -1);
         llama_sampler_accept(sampler, token);
         if (llama_vocab_is_eog(vocab, token)) break;
