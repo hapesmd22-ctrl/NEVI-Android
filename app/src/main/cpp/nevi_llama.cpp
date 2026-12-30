@@ -62,7 +62,7 @@ Java_com_nevi_assistant_ai_LocalAi_nativeGenerate(JNIEnv *env, jobject, jstring 
         n = llama_tokenize(vocab, prompt.c_str(), (int32_t)prompt.size(),
                            tokens.data(), (int32_t)tokens.size(), true, true);
     }
-    if (n <= 0 || n >= 1000) return env->NewStringUTF("প্রশ্নটি অনেক বড়। সংক্ষিপ্ত করে আবার লিখুন।");
+    if (n <= 0 || n >= 180) return env->NewStringUTF("প্রশ্নটি অনেক বড়। সংক্ষিপ্ত করে আবার লিখুন।");
     tokens.resize((size_t)n);
 
     llama_memory_clear(llama_get_memory(g_context), true);
