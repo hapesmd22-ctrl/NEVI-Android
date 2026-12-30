@@ -127,7 +127,13 @@ fun NEVIApp() {
                     val pendingIndex = messages.indexOfLast { !it.fromUser && it.text == "NEVI উত্তর তৈরি করছে…" }
                     if (pendingIndex >= 0) messages[pendingIndex] = ChatMessage(answer, false)
                     connectionStatus = if (answer.startsWith("উত্তর তৈরি করা যায়নি:")) answer else "${selectedProvider.label} সংযুক্ত"
-                    val spokenAnswer = answer.substringAfter("〕\\n", answer)\n                    if (ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {\n                        runCatching { GeminiVoice.speak(context.applicationContext, spokenAnswer) }\n                            .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; Gemini Voice ব্যর্থ: ${it.message}" }\n                    } else {\n                        connectionStatus = "উত্তর তৈরি হয়েছে। Gemini Key যোগ করলে স্বাভাবিক Gemini Voice শোনা যাবে।"\n                    }
+                    val spokenAnswer = answer.substringAfter("〕\\n", answer)
+                    if (ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {
+                        runCatching { GeminiVoice.speak(context.applicationContext, spokenAnswer) }
+                            .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; Gemini Voice ব্যর্থ: ${it.message}" }
+                    } else {
+                        connectionStatus = "উত্তর তৈরি হয়েছে। Gemini Key যোগ করলে স্বাভাবিক Gemini Voice শোনা যাবে।"
+                    }
                 }
             }
         }
