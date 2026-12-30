@@ -116,17 +116,26 @@ object ApiKeyVault {
 object AiClient {
     suspend fun answer(context: Context, provider: AiProvider, turns: List<AiTurn>): String =
         withContext(Dispatchers.IO) {
-            val key = ApiKeyVault.getKey(context, provider)
-                ?: throw IllegalStateException("${provider.label} API Key সেটিংসে যোগ করুন")
             if (turns.isEmpty()) throw IllegalArgumentException("বার্তা খালি")
             val backup = if (provider == AiProvider.GEMINI) AiProvider.GROQ else AiProvider.GEMINI
+            val key = ApiKeyVault.getKey(context, provider)
+            val backupKey = ApiKeyVault.getKey(context, backup)
+            if (key.isNullOrBlank()) {
+                if (backupKey.isNullOrBlank()) {
+                    throw IllegalStateException("Gemini ও Groq—কোনো API Key-ই সংরক্ষিত নেই")
+                }
+                val backupOnlyAnswer = when (backup) {
+                    AiProvider.GEMINI -> gemini(backupKey, turns, ApiKeyVault.getMode(context))
+                    AiProvider.GROQ -> groq(backupKey, turns, ApiKeyVault.getMode(context))
+                }
+                return@withContext "〔${backup.label} fallback〕\n$backupOnlyAnswer"
+            }
             try {
                 when (provider) {
                     AiProvider.GEMINI -> gemini(key, turns, ApiKeyVault.getMode(context))
                     AiProvider.GROQ -> groq(key, turns, ApiKeyVault.getMode(context))
                 }
             } catch (primaryError: Exception) {
-                val backupKey = ApiKeyVault.getKey(context, backup)
                 if (backupKey.isNullOrBlank()) {
                     throw IllegalStateException(
                         "${provider.label} ব্যর্থ হয়েছে এবং ${backup.label} API Key সংরক্ষিত নেই: ${primaryError.message}",
@@ -138,7 +147,7 @@ object AiClient {
                         AiProvider.GEMINI -> gemini(backupKey, turns, ApiKeyVault.getMode(context))
                         AiProvider.GROQ -> groq(backupKey, turns, ApiKeyVault.getMode(context))
                     }
-                    "〔${backup.label} fallback〕\\n$fallbackAnswer"
+                    "〔${backup.label} fallback〕\n$fallbackAnswer"
                 } catch (backupError: Exception) {
                     throw IllegalStateException(
                         "Gemini ও Groq—দুই সংযোগই ব্যর্থ। Primary: ${primaryError.message}; Backup: ${backupError.message}",
