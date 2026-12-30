@@ -133,7 +133,7 @@ fun NEVIApp() {
                         else -> "${selectedProvider.label} সংযুক্ত"
                     }
                     if (!answer.startsWith("উত্তর তৈরি করা যায়নি:")) {
-                        val spokenAnswer = answer.substringAfter("〕\\n", answer)
+                        val spokenAnswer = answer.substringAfter("〕\n", answer)
                         if (ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {
                             runCatching { GeminiVoice.speak(context.applicationContext, spokenAnswer, ApiKeyVault.getVoice(context)) }
                                 .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; Gemini Voice ব্যর্থ: ${it.message}" }
