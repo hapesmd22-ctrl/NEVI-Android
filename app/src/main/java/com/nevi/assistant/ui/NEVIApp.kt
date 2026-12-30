@@ -281,7 +281,7 @@ private fun StatusPanel() {
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text("NEVI Foundation • 1.0.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("NEVI UI Preview • 1.0.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Spacer(Modifier.height(4.dp))
             Text("UI preview সক্রিয়। AI, Voice ও Camera সার্ভিস এখনো সংযুক্ত নয়।", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
         }
@@ -520,9 +520,9 @@ private fun SettingsScreen(onStatusClick: () -> Unit, showStatus: Boolean) {
         Text("সেটিংস", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("NEVI অভিজ্ঞতা ও অ্যাপের তথ্য", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(20.dp))
-        SettingRow("ভাষা", "বাংলা • English")
+        SettingRow("প্রাথমিক ভাষা", "বাংলা")
         SettingRow("রঙের ধরন", "Dark futuristic")
-        SettingRow("অ্যাপ সংস্করণ", "1.0.0 • Foundation")
+        SettingRow("অ্যাপ সংস্করণ", "1.0.0 • UI Preview")
         SettingRow("AI সংযোগ", "এখনো যুক্ত হয়নি")
         SettingRow("Voice ও Camera", "পরবর্তী মাইলস্টোনে")
         Surface(
