@@ -806,6 +806,26 @@ private fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsAction(title: String, description: String, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable(onClick = onClick),
+        color = Panel,
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(description, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+            Text("›", color = Cyan, fontSize = 24.sp)
+        }
+    }
+}
+
+@Composable
 private fun SettingRow(label: String, value: String) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp),
