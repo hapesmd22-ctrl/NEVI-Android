@@ -11,10 +11,8 @@
 static std::mutex g_mutex;
 static llama_model *g_model = nullptr;
 static llama_context *g_context = nullptr;
-static llama_sampler *g_sampler = nullptr;
 
 static void release_model() {
-    if (g_sampler) { llama_sampler_free(g_sampler); g_sampler = nullptr; }
     if (g_context) { llama_free(g_context); g_context = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
 }
@@ -45,19 +43,13 @@ Java_com_nevi_assistant_ai_LocalAi_nativeLoad(JNIEnv *env, jobject, jstring jpat
         release_model();
         return JNI_FALSE;
     }
-    auto sp = llama_sampler_chain_default_params();
-    g_sampler = llama_sampler_chain_init(sp);
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_top_k(30));
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_top_p(0.85f, 1));
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_temp(0.7f));
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_dist(42));
     return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_nevi_assistant_ai_LocalAi_nativeGenerate(JNIEnv *env, jobject, jstring jprompt) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_model || !g_context || !g_sampler) return env->NewStringUTF("লোকাল AI এখনো প্রস্তুত নয়।");
+    if (!g_model || !g_context) return env->NewStringUTF("লোকাল AI এখনো প্রস্তুত নয়।");
     const char *raw = env->GetStringUTFChars(jprompt, nullptr);
     std::string prompt(raw);
     env->ReleaseStringUTFChars(jprompt, raw);
@@ -75,7 +67,13 @@ Java_com_nevi_assistant_ai_LocalAi_nativeGenerate(JNIEnv *env, jobject, jstring 
     tokens.resize((size_t)n);
 
     llama_memory_clear(llama_get_memory(g_context), true);
-    llama_sampler_reset(g_sampler);
+    auto sampler_params = llama_sampler_chain_default_params();
+    llama_sampler *sampler = llama_sampler_chain_init(sampler_params);
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(30));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.85f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+
     llama_batch batch = llama_batch_init((int32_t)tokens.size() + 1, 0, 1);
     batch.n_tokens = (int32_t)tokens.size();
     for (int32_t i = 0; i < n; ++i) {
@@ -87,19 +85,18 @@ Java_com_nevi_assistant_ai_LocalAi_nativeGenerate(JNIEnv *env, jobject, jstring 
     }
     if (llama_decode(g_context, batch) != 0) {
         llama_batch_free(batch);
+        llama_sampler_free(sampler);
         return env->NewStringUTF("মডেল উত্তর তৈরি করতে পারেনি। আবার চেষ্টা করুন।");
     }
 
     std::string output;
-    const int max_new_tokens = 160;
     char piece[512];
-    for (int i = 0; i < max_new_tokens; ++i) {
-        llama_token token = llama_sampler_sample(g_sampler, g_context, -1);
-        llama_sampler_accept(g_sampler, token);
+    for (int i = 0; i < 160; ++i) {
+        llama_token token = llama_sampler_sample(sampler, g_context, -1);
+        llama_sampler_accept(sampler, token);
         if (llama_vocab_is_eog(vocab, token)) break;
         int piece_len = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
         if (piece_len > 0) output.append(piece, (size_t)piece_len);
-        if (token == LLAMA_TOKEN_NULL) break;
         batch.n_tokens = 1;
         batch.token[0] = token;
         batch.pos[0] = n + i;
@@ -109,6 +106,7 @@ Java_com_nevi_assistant_ai_LocalAi_nativeGenerate(JNIEnv *env, jobject, jstring 
         if (llama_decode(g_context, batch) != 0) break;
     }
     llama_batch_free(batch);
+    llama_sampler_free(sampler);
     if (output.empty()) output = "এই প্রশ্নে উত্তর তৈরি করা যায়নি। অন্যভাবে জিজ্ঞেস করুন।";
     return env->NewStringUTF(output.c_str());
 }
