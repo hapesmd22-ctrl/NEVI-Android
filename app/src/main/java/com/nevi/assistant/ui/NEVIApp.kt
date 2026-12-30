@@ -177,7 +177,7 @@ fun NEVIApp() {
             speechRecognizer?.destroy()
         }
     }
-    val startSpeechRecognition = {
+    val startSpeechRecognition: () -> Unit = {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
@@ -191,6 +191,7 @@ fun NEVIApp() {
             runCatching { speechRecognizer.startListening(intent) }
                 .onFailure { connectionStatus = "মাইক্রোফোন চালু করা যায়নি: ${it.message}" }
         }
+        Unit
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -198,7 +199,7 @@ fun NEVIApp() {
         if (granted) startSpeechRecognition()
         else connectionStatus = "ভয়েস ব্যবহারের জন্য মাইক্রোফোন অনুমতি প্রয়োজন"
     }
-    val onMicClick = {
+    val onMicClick: () -> Unit = {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startSpeechRecognition()
         } else {
@@ -697,12 +698,12 @@ private fun SettingsScreen(
     onSaveKeys: (String, String) -> Unit,
     onDeleteKey: (AiProvider) -> Unit
 ) {
+    val settingsContext = LocalContext.current
     var geminiKey by remember { mutableStateOf("") }
     var groqKey by remember { mutableStateOf("") }
     var settingsSection by remember { mutableStateOf("main") }
-    var selectedVoice by remember { mutableStateOf(ApiKeyVault.getVoice(LocalContext.current)) }
-    var selectedMode by remember { mutableStateOf(ApiKeyVault.getMode(LocalContext.current)) }
-    val settingsContext = LocalContext.current
+    var selectedVoice by remember { mutableStateOf(ApiKeyVault.getVoice(settingsContext)) }
+    var selectedMode by remember { mutableStateOf(ApiKeyVault.getMode(settingsContext)) }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
