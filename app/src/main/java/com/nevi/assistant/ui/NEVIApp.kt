@@ -91,8 +91,8 @@ fun NEVIApp() {
     var prompt by remember { mutableStateOf("") }
     var showStatus by remember { mutableStateOf(false) }
     var connectionStatus by remember { mutableStateOf("Gemini বা Groq API Key সেট করুন") }
-    var selectedProvider by remember { mutableStateOf(ApiKeyVault.getProvider(context)) }
     val context = LocalContext.current
+    var selectedProvider by remember { mutableStateOf(ApiKeyVault.getProvider(context)) }
     val scope = rememberCoroutineScope()
     val messages = remember {
         mutableStateListOf(ChatMessage("আসসালামু আলাইকুম! আমি NEVI। কীভাবে সাহায্য করতে পারি?", false))
