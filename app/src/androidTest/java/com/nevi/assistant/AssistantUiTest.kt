@@ -16,6 +16,7 @@ class AssistantUiTest {
     fun chatScreenShowsAssistantAndComposer() {
         composeRule.onNodeWithText("আপনার প্রতিদিনের AI সহকারী").assertIsDisplayed()
         composeRule.onNodeWithText("NEVI-কে কিছু জিজ্ঞেস করুন…").assertIsDisplayed()
+        composeRule.onNodeWithText("🎙").assertIsDisplayed()
     }
 
     @Test
