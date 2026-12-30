@@ -40,6 +40,26 @@ object ApiKeyVault {
             .putString(PROVIDER_KEY, provider.name).apply()
     }
 
+    fun getVoice(context: Context): String =
+        context.getSharedPreferences(PROVIDER_PREFS, Context.MODE_PRIVATE)
+            .getString("voice_name", "Aoede") ?: "Aoede"
+
+    fun setVoice(context: Context, voice: String) {
+        val allowed = setOf("Aoede", "Leda", "Kore", "Zephyr")
+        if (voice in allowed) context.getSharedPreferences(PROVIDER_PREFS, Context.MODE_PRIVATE)
+            .edit().putString("voice_name", voice).apply()
+    }
+
+    fun getMode(context: Context): String =
+        context.getSharedPreferences(PROVIDER_PREFS, Context.MODE_PRIVATE)
+            .getString("personality_mode", "স্বাভাবিক") ?: "স্বাভাবিক"
+
+    fun setMode(context: Context, mode: String) {
+        val allowed = setOf("স্বাভাবিক", "হাসিখুশি", "অভিমানী", "রাগী", "শিক্ষক")
+        if (mode in allowed) context.getSharedPreferences(PROVIDER_PREFS, Context.MODE_PRIVATE)
+            .edit().putString("personality_mode", mode).apply()
+    }
+
     fun hasKey(context: Context, provider: AiProvider): Boolean =
         !getKey(context, provider).isNullOrBlank()
 
@@ -102,8 +122,8 @@ object AiClient {
             val backup = if (provider == AiProvider.GEMINI) AiProvider.GROQ else AiProvider.GEMINI
             try {
                 when (provider) {
-                    AiProvider.GEMINI -> gemini(key, turns)
-                    AiProvider.GROQ -> groq(key, turns)
+                    AiProvider.GEMINI -> gemini(key, turns, ApiKeyVault.getMode(context))
+                    AiProvider.GROQ -> groq(key, turns, ApiKeyVault.getMode(context))
                 }
             } catch (primaryError: Exception) {
                 val backupKey = ApiKeyVault.getKey(context, backup)
@@ -115,8 +135,8 @@ object AiClient {
                 }
                 try {
                     val fallbackAnswer = when (backup) {
-                        AiProvider.GEMINI -> gemini(backupKey, turns)
-                        AiProvider.GROQ -> groq(backupKey, turns)
+                        AiProvider.GEMINI -> gemini(backupKey, turns, ApiKeyVault.getMode(context))
+                        AiProvider.GROQ -> groq(backupKey, turns, ApiKeyVault.getMode(context))
                     }
                     "〔${backup.label} fallback〕\\n$fallbackAnswer"
                 } catch (backupError: Exception) {
@@ -128,7 +148,7 @@ object AiClient {
             }
         }
 
-    private fun gemini(key: String, turns: List<AiTurn>): String {
+    private fun gemini(key: String, turns: List<AiTurn>, mode: String): String {
         val contents = JSONArray()
         turns.forEach { turn ->
             val role = if (turn.role == "assistant") "model" else "user"
@@ -139,7 +159,7 @@ object AiClient {
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put(
                 "parts", JSONArray().put(JSONObject().put(
-                    "text", "তুমি NEVI, একটি সহায়ক AI সহকারী। ব্যবহারকারীকে বাংলায় স্পষ্ট, নিরাপদ ও নির্ভুল উত্তর দাও।"
+                    "text", "তুমি NEVI, একটি সহায়ক AI সহকারী। উত্তর বাংলায় স্পষ্ট, নিরাপদ ও নির্ভুল দাও। ব্যক্তিত্বের ধরন: $mode। এই ভঙ্গি বজায় রাখো, তবে সম্মানজনক ও শান্ত থাকো।"
                 ))
             ))
             .put("contents", contents)
@@ -159,10 +179,10 @@ object AiClient {
         return text.ifBlank { throw IllegalStateException("Gemini কোনো টেক্সট উত্তর দেয়নি") }
     }
 
-    private fun groq(key: String, turns: List<AiTurn>): String {
+    private fun groq(key: String, turns: List<AiTurn>, mode: String): String {
         val messages = JSONArray().put(JSONObject()
             .put("role", "system")
-            .put("content", "You are NEVI, a helpful assistant. Reply clearly and safely, preferably in Bangla."))
+            .put("content", "You are NEVI, a helpful assistant. Reply clearly and safely, preferably in Bangla. Personality mode: $mode. Keep the tone respectful and calm."))
         turns.forEach { turn ->
             messages.put(JSONObject()
                 .put("role", if (turn.role == "assistant") "assistant" else "user")
