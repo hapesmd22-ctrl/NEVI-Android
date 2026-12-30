@@ -24,7 +24,6 @@ Java_com_nevi_assistant_ai_LocalAi_nativeLoad(JNIEnv *env, jobject, jstring jpat
     const char *path = env->GetStringUTFChars(jpath, nullptr);
     llama_backend_init();
     llama_model_params mp = llama_model_default_params();
-    mp.use_mmap = true;
     g_model = llama_model_load_from_file(path, mp);
     env->ReleaseStringUTFChars(jpath, path);
     if (!g_model) {
