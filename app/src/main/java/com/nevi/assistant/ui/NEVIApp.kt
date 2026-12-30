@@ -54,6 +54,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.nevi.assistant.ai.LocalAi
+import kotlinx.coroutines.launch
 
 private val Night = Color(0xFF080B14)
 private val Panel = Color(0xFF121A2A)
@@ -74,6 +77,13 @@ fun NEVIApp() {
     var selectedTab by remember { mutableStateOf(MainTab.CHAT) }
     var prompt by remember { mutableStateOf("") }
     var showStatus by remember { mutableStateOf(false) }
+    var modelStatus by remember { mutableStateOf("লোকাল মডেল প্রস্তুত হচ্ছে…") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        modelStatus = try { LocalAi.prepare(context.applicationContext) }
+        catch (e: Exception) { "লোকাল AI চালু হয়নি: " + (e.message ?: "অজানা সমস্যা") }
+    }
     val messages = remember {
         mutableStateListOf(
             ChatMessage("আসসালামু আলাইকুম! আমি NEVI। কীভাবে সাহায্য করতে পারি?", false)
@@ -109,17 +119,19 @@ fun NEVIApp() {
                         val clean = prompt.trim()
                         if (clean.isNotEmpty()) {
                             messages.add(ChatMessage(clean, true))
-                            messages.add(
-                                ChatMessage(
-                                    "আপনার বার্তাটি পেয়েছি। NEVI-এর AI সার্ভিস এখনো যুক্ত করা হয়নি—এটি UI preview mode। পরবর্তী AI integration ধাপে বাস্তব উত্তর চালু হবে।",
-                                    false
-                                )
-                            )
+                            messages.add(ChatMessage("NEVI উত্তর তৈরি করছে…", false))
                             prompt = ""
+                            scope.launch {
+                                val answer = try { LocalAi.answer(clean) }
+                                catch (e: Exception) { "উত্তর তৈরি করা যায়নি: " + (e.message ?: "অজানা সমস্যা") }
+                                val pendingIndex = messages.indexOfLast { !it.fromUser && it.text == "NEVI উত্তর তৈরি করছে…" }
+                                if (pendingIndex >= 0) messages[pendingIndex] = ChatMessage(answer, false)
+                            }
                         }
                     },
                     onQuickPrompt = { prompt = it },
                     showStatus = showStatus,
+                    modelStatus = modelStatus,
                     onStatusClick = { showStatus = !showStatus }
                 )
                 MainTab.EXPLORE -> ExploreScreen(
@@ -130,7 +142,8 @@ fun NEVIApp() {
                 )
                 MainTab.SETTINGS -> SettingsScreen(
                     onStatusClick = { showStatus = !showStatus },
-                    showStatus = showStatus
+                    showStatus = showStatus,
+                    modelStatus = modelStatus
                 )
             }
         }
@@ -145,6 +158,7 @@ private fun ChatScreen(
     onSend: () -> Unit,
     onQuickPrompt: (String) -> Unit,
     showStatus: Boolean,
+    modelStatus: String,
     onStatusClick: () -> Unit
 ) {
     Column(
@@ -155,7 +169,7 @@ private fun ChatScreen(
     ) {
         Header(onStatusClick = onStatusClick)
         AnimatedVisibility(showStatus) {
-            StatusPanel()
+            StatusPanel(modelStatus)
         }
         if (messages.size == 1) {
             Column(
@@ -220,7 +234,7 @@ private fun ChatScreen(
             onSend = onSend
         )
         Text(
-            "NEVI এখন Preview Mode-এ চলছে",
+            "NEVI • API Key ছাড়া লোকাল AI",
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 7.dp),
@@ -272,7 +286,7 @@ private fun Header(onStatusClick: () -> Unit) {
 }
 
 @Composable
-private fun StatusPanel() {
+private fun StatusPanel(modelStatus: String) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -281,9 +295,9 @@ private fun StatusPanel() {
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text("NEVI UI Preview • 1.0.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("NEVI Offline AI • 1.1.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Spacer(Modifier.height(4.dp))
-            Text("UI preview সক্রিয়। AI, Voice ও Camera সার্ভিস এখনো সংযুক্ত নয়।", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            Text(modelStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
         }
     }
 }
@@ -510,7 +524,7 @@ private fun FeatureCard(
 }
 
 @Composable
-private fun SettingsScreen(onStatusClick: () -> Unit, showStatus: Boolean) {
+private fun SettingsScreen(onStatusClick: () -> Unit, showStatus: Boolean, modelStatus: String) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -522,8 +536,10 @@ private fun SettingsScreen(onStatusClick: () -> Unit, showStatus: Boolean) {
         Spacer(Modifier.height(20.dp))
         SettingRow("প্রাথমিক ভাষা", "বাংলা")
         SettingRow("রঙের ধরন", "Dark futuristic")
-        SettingRow("অ্যাপ সংস্করণ", "1.0.0 • UI Preview")
-        SettingRow("AI সংযোগ", "এখনো যুক্ত হয়নি")
+        SettingRow("অ্যাপ সংস্করণ", "1.1.0 • Offline AI")
+        SettingRow("AI সংযোগ", "লোকাল মডেল • API Key নেই")
+        SettingRow("মডেল", "Qwen3 0.6B • Q4_K_M")
+        SettingRow("মডেলের অবস্থা", modelStatus)
         SettingRow("Voice ও Camera", "পরবর্তী মাইলস্টোনে")
         Surface(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable(onClick = onStatusClick),
@@ -533,7 +549,7 @@ private fun SettingsScreen(onStatusClick: () -> Unit, showStatus: Boolean) {
             Column(Modifier.padding(16.dp)) {
                 Text("সিস্টেমের অবস্থা", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (showStatus) "Preview mode সক্রিয় • AI provider অনুপস্থিত" else "বিস্তারিত দেখতে চাপ দিন",
+                    if (showStatus) modelStatus else "বিস্তারিত দেখতে চাপ দিন",
                     color = Muted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 5.dp)
