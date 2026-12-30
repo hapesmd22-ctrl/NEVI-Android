@@ -106,7 +106,8 @@ fun NEVIApp() {
     val submitMessage: (String) -> Unit = { raw ->
         val clean = raw.trim()
         if (clean.isNotEmpty()) {
-            if (ApiKeyVault.getKey(context, selectedProvider).isNullOrBlank()) {
+            val backupProvider = if (selectedProvider == AiProvider.GEMINI) AiProvider.GROQ else AiProvider.GEMINI
+            if (!ApiKeyVault.hasKey(context, selectedProvider) && !ApiKeyVault.hasKey(context, backupProvider)) {
                 connectionStatus = "${selectedProvider.label} API Key নেই। সেটিংসে Key যোগ করুন।"
                 messages.add(ChatMessage(clean, true))
                 messages.add(ChatMessage("${selectedProvider.label} API Key যোগ করতে সেটিংসে যান।", false))
@@ -126,13 +127,19 @@ fun NEVIApp() {
                     }
                     val pendingIndex = messages.indexOfLast { !it.fromUser && it.text == "NEVI উত্তর তৈরি করছে…" }
                     if (pendingIndex >= 0) messages[pendingIndex] = ChatMessage(answer, false)
-                    connectionStatus = if (answer.startsWith("উত্তর তৈরি করা যায়নি:")) answer else "${selectedProvider.label} সংযুক্ত"
-                    val spokenAnswer = answer.substringAfter("〕\\n", answer)
-                    if (ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {
-                        runCatching { GeminiVoice.speak(context.applicationContext, spokenAnswer, ApiKeyVault.getVoice(context)) }
-                            .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; Gemini Voice ব্যর্থ: ${it.message}" }
-                    } else {
-                        connectionStatus = "উত্তর তৈরি হয়েছে। Gemini Key যোগ করলে স্বাভাবিক Gemini Voice শোনা যাবে।"
+                    connectionStatus = when {
+                        answer.startsWith("উত্তর তৈরি করা যায়নি:") -> answer
+                        answer.startsWith("〔") -> "${answer.substringBefore("〕").removePrefix("〔")} fallback সংযুক্ত"
+                        else -> "${selectedProvider.label} সংযুক্ত"
+                    }
+                    if (!answer.startsWith("উত্তর তৈরি করা যায়নি:")) {
+                        val spokenAnswer = answer.substringAfter("〕\\n", answer)
+                        if (ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {
+                            runCatching { GeminiVoice.speak(context.applicationContext, spokenAnswer, ApiKeyVault.getVoice(context)) }
+                                .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; Gemini Voice ব্যর্থ: ${it.message}" }
+                        } else {
+                            connectionStatus = "উত্তর তৈরি হয়েছে। Gemini Key যোগ করলে Gemini Voice শোনা যাবে।"
+                        }
                     }
                 }
             }
