@@ -145,7 +145,14 @@ class LiveCallService : Service() {
                         .put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
                             .put("prebuiltVoiceConfig", JSONObject().put("voiceName", ApiKeyVault.getVoice(applicationContext))))))
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject()
-                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}।"))))
+                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}। ব্যবহারকারী স্পষ্টভাবে ফোনে কোনো কাজ করতে বললে ঘোষিত tool ব্যবহার করবে। কাজ সফল হয়েছে বলার আগে tool result দেখবে। মেসেজ পাঠানো, পোস্ট করা, বা কিছু মুছে ফেলার আগে ব্যবহারকারীর চূড়ান্ত নিশ্চিতকরণ চাইবে।"))))
+                    .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
+                        .put(JSONObject().put("name", "go_home").put("description", "ব্যবহারকারীর অনুরোধে Home screen-এ যাবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
+                        .put(JSONObject().put("name", "go_back").put("description", "ব্যবহারকারীর অনুরোধে Back করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
+                        .put(JSONObject().put("name", "take_screenshot").put("description", "ব্যবহারকারীর অনুরোধে screenshot নেবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
+                        .put(JSONObject().put("name", "open_app").put("description", "সমর্থিত ইনস্টল করা অ্যাপ খুলবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("app", JSONObject().put("type", "STRING").put("description", "youtube, whatsapp, facebook, telegram, messenger, imo, instagram, chrome, settings"))).put("required", JSONArray().put("app"))))
+                        .put(JSONObject().put("name", "search_youtube").put("description", "YouTube-এ ব্যবহারকারীর বলা ভিডিও বা বিষয় খুঁজবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("query", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("query"))))
+                    )))
                 )
                 webSocket.send(setup.toString())
                 updateNotification("Gemini Live-এর সঙ্গে সংযোগ হচ্ছে…")
@@ -159,6 +166,12 @@ class LiveCallService : Service() {
                         persistCallConnected(true)
                         startAudioCapture()
                         updateNotification("লাইভ কল সংযুক্ত — কথা বলুন")
+                        webSocket.send(JSONObject().put("realtimeInput", JSONObject().put(
+                            "text", "আমি NEVI। বাংলায় কথা বলুন, আমি শুনছি।"
+                        )).toString())
+                    }
+                    if (message.has("toolCall")) {
+                        handleToolCall(message.optJSONObject("toolCall") ?: JSONObject())
                     }
                     val parts = message.optJSONObject("serverContent")?.optJSONObject("modelTurn")?.optJSONArray("parts")
                     if (parts != null) {
@@ -190,6 +203,79 @@ class LiveCallService : Service() {
                 }
             }
         })
+    }
+
+
+    private fun handleToolCall(toolCall: JSONObject) {
+        val calls = toolCall.optJSONArray("functionCalls") ?: return
+        val responses = JSONArray()
+        for (index in 0 until calls.length()) {
+            val call = calls.optJSONObject(index) ?: continue
+            val name = call.optString("name")
+            val id = call.optString("id")
+            val args = call.optJSONObject("args") ?: JSONObject()
+            val result = runCatching {
+                when (name) {
+                    "go_home" -> {
+                        check(NeviAccessibilityService.perform("home")) {
+                            "NEVI Accessibility চালু নেই। Android Settings-এ গিয়ে নিজে enable করুন।"
+                        }
+                        "Home screen খোলা হয়েছে"
+                    }
+                    "go_back" -> {
+                        check(NeviAccessibilityService.perform("back")) { "Accessibility চালু নেই বা Back action ব্যর্থ হয়েছে" }
+                        "Back action সম্পন্ন"
+                    }
+                    "take_screenshot" -> {
+                        check(NeviAccessibilityService.perform("screenshot")) { "Screenshot-এর জন্য NEVI Accessibility enable করতে হবে" }
+                        "Android screenshot action চালানো হয়েছে"
+                    }
+                    "open_app" -> {
+                        val app = args.optString("app").lowercase()
+                        val packages = mapOf(
+                            "youtube" to "com.google.android.youtube",
+                            "whatsapp" to "com.whatsapp",
+                            "facebook" to "com.facebook.katana",
+                            "telegram" to "org.telegram.messenger",
+                            "messenger" to "com.facebook.orca",
+                            "imo" to "com.imo.android.imoim",
+                            "instagram" to "com.instagram.android",
+                            "chrome" to "com.android.chrome",
+                            "settings" to "com.android.settings"
+                        )
+                        val packageName = packages[app] ?: error("এই অ্যাপটি এখন সমর্থিত নয়")
+                        val launch = packageManager.getLaunchIntentForPackage(packageName)
+                            ?: error("অ্যাপটি ইনস্টল করা নেই")
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launch)
+                        "$app খোলা হয়েছে"
+                    }
+                    "search_youtube" -> {
+                        val query = args.optString("query").trim()
+                        require(query.isNotBlank()) { "YouTube search query খালি" }
+                        val uri = android.net.Uri.parse(
+                            "https://www.youtube.com/results?search_query=" +
+                                URLEncoder.encode(query, "UTF-8")
+                        )
+                        startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        "YouTube-এ $query খোঁজা হয়েছে"
+                    }
+                    else -> error("এই command NEVI সমর্থন করে না")
+                }
+            }
+            val response = if (result.isSuccess) {
+                JSONObject().put("status", "ok").put("retryable", false)
+                    .put("message", result.getOrNull())
+            } else {
+                JSONObject().put("status", "error").put("retryable", false)
+                    .put("message", result.exceptionOrNull()?.message ?: "কাজটি করা যায়নি")
+            }
+            responses.put(JSONObject().put("name", name).put("id", id).put("response", response))
+        }
+        if (responses.length() > 0) {
+            socket?.send(JSONObject().put("toolResponse",
+                JSONObject().put("functionResponses", responses)).toString())
+        }
     }
 
     private fun startAudioCapture() {
