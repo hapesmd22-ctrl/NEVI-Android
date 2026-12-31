@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import com.nevi.assistant.FloatingBubbleService
 import com.nevi.assistant.ai.AiClient
 import com.nevi.assistant.ai.AiProvider
 import com.nevi.assistant.ai.AiTurn
@@ -410,7 +411,7 @@ private fun StatusPanel(modelStatus: String) {
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text("NEVI Cloud AI • 1.3.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("NEVI Personal AI • 1.5.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Spacer(Modifier.height(4.dp))
             Text(modelStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
         }
@@ -713,8 +714,9 @@ private fun SettingsScreen(
         if (settingsSection == "main") {
             SettingsAction("API Key", "Gemini ও Groq Key আলাদা সেকশনে পরিচালনা করুন") { settingsSection = "api" }
             SettingsAction("ভয়েস ও ব্যক্তিত্ব", "কণ্ঠ এবং হাসিখুশি / শিক্ষকসহ কথার ধরন বাছাই") { settingsSection = "voice" }
+            SettingsAction("Floating Bubble", "অন্য অ্যাপের উপর NEVI-এর ভাসমান শর্টকাট") { settingsSection = "bubble" }
             SettingsAction("অনুমতি ও নিয়ন্ত্রণ", "মাইক্রোফোন, স্ক্রিন শেয়ার ও Android অ্যাপ সেটিংস") { settingsSection = "permissions" }
-            SettingRow("অ্যাপ সংস্করণ", "1.4.0 • Personal Assistant")
+            SettingRow("অ্যাপ সংস্করণ", "1.5.0 • Floating Bubble")
             Text(
                 "NEVI প্রয়োজন অনুযায়ী অনুমতি চাইবে। অপ্রয়োজনীয় ফোন অনুমতি একসঙ্গে চাওয়া হবে না।",
                 color = Muted, fontSize = 11.sp, lineHeight = 17.sp
@@ -768,7 +770,7 @@ private fun SettingsScreen(
         Spacer(Modifier.height(14.dp))
         SettingRow("প্রাথমিক ভাষা", "বাংলা")
         SettingRow("রঙের ধরন", "Dark futuristic")
-        SettingRow("অ্যাপ সংস্করণ", "1.3.0 • Cloud AI")
+        SettingRow("অ্যাপ সংস্করণ", "1.5.0 • Floating Bubble")
         SettingRow("মাইক্রোফোন", "ব্যবহারের সময় অনুমতি চাইবে")
         SettingRow("ইন্টারনেট", "AI API ব্যবহারে প্রয়োজন")
         Text(
@@ -795,6 +797,26 @@ private fun SettingsScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = if (selectedMode == mode) Cyan else PanelSoft)
                 ) { Text("$mode ${if (selectedMode == mode) "✓" else ""}", color = if (selectedMode == mode) Night else Color.White) }
             }
+        } else if (settingsSection == "bubble") {
+            Text("NEVI Floating Bubble", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("এই বাটনটি অন্য অ্যাপের উপর দেখা যাবে। চালু করতে Android-এর বিশেষ Display over other apps অনুমতি প্রয়োজন। Bubble শুধু NEVI খুলবে; এটি নিজে থেকে অন্য অ্যাপে কোনো কাজ করবে না।", color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
+            Button(
+                onClick = {
+                    if (android.provider.Settings.canDrawOverlays(settingsContext)) {
+                        settingsContext.startForegroundService(Intent(settingsContext, FloatingBubbleService::class.java))
+                    } else {
+                        settingsContext.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + settingsContext.packageName)))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Cyan)
+            ) { Text(if (android.provider.Settings.canDrawOverlays(settingsContext)) "Floating Bubble চালু করুন" else "Overlay Permission দিন", color = Night) }
+            Button(
+                onClick = { settingsContext.stopService(Intent(settingsContext, FloatingBubbleService::class.java)) },
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)
+            ) { Text("Floating Bubble বন্ধ করুন", color = Color.White) }
+            Text("চালু থাকলে স্থায়ী নোটিফিকেশন দেখা যাবে। নোটিফিকেশন থেকেও Bubble বন্ধ করা যাবে।", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
         } else if (settingsSection == "permissions") {
             Text("Android অনুমতি", color = Color.White, fontWeight = FontWeight.SemiBold)
             Text("মাইক্রোফোন: লাইভ ভয়েস চালু করলে Android অনুমতি চাইবে।", color = Muted, fontSize = 12.sp)
