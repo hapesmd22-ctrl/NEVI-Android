@@ -15,8 +15,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
-import androidx.core.app.NotificationCompat
-import com.nevi.assistant.ui.MainActivity
 import kotlin.math.abs
 
 class FloatingBubbleService : Service() {
@@ -55,7 +53,7 @@ class FloatingBubbleService : Service() {
             this, 1, Intent(this, FloatingBubbleService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val notification: Notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("NEVI Floating Bubble চালু")
             .setContentText("স্ক্রিনের N বাটনে চাপলে NEVI খুলবে")
