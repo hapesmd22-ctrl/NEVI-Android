@@ -268,6 +268,10 @@ class LiveCallService : Service() {
             }
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val mediaProjection = manager.getMediaProjection(resultCode, data)
+                ?: run {
+                    updateNotification("Android স্ক্রিন শেয়ার সেশন তৈরি করতে পারেনি")
+                    return
+                }
             projection = mediaProjection
             val thread = HandlerThread("NEVI-Screen-Share").apply { start() }
             projectionThread = thread
