@@ -363,6 +363,8 @@ class LiveCallService : Service() {
             "instagram" to ("com.instagram.android" to "Instagram")
         )
         val target = targets[app.trim().lowercase()] ?: error("এই messaging app-এর send confirmation এখন সমর্থিত নয়")
+        runCatching { packageManager.getApplicationInfo(target.first, 0) }
+            .getOrElse { error("${target.second} ইনস্টল করা নেই") }
         val prefs = getSharedPreferences("nevi_pending_send", Context.MODE_PRIVATE)
         prefs.edit()
             .putBoolean("pending", true)
@@ -391,6 +393,8 @@ class LiveCallService : Service() {
             .setContentText("অ্যাপ: ${target.second} • এখনো পাঠানো হয়নি")
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
+            .setTimeoutAfter(120_000L)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .addAction(android.R.drawable.ic_menu_send, "পাঠান", confirmPending)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "বাতিল", cancelPending)
@@ -402,7 +406,7 @@ class LiveCallService : Service() {
         val prefs = getSharedPreferences("nevi_pending_send", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("pending", false)) {
             getSystemService(NotificationManager::class.java).cancel(SEND_CONFIRMATION_NOTIFICATION_ID)
-            updateNotification("পাঠানোর কোনো pending অনুরোধ নেই")
+            if (running.get()) updateNotification("পাঠানোর কোনো pending অনুরোধ নেই")
             return
         }
         val createdAt = prefs.getLong("created_at", 0L)
@@ -415,16 +419,32 @@ class LiveCallService : Service() {
         val success = System.currentTimeMillis() - createdAt <= 120_000L &&
             targetPackage.isNotBlank() && message.isNotBlank() &&
             NeviAccessibilityService.confirmSend(targetPackage, message)
-        updateNotification(
-            if (success) "$appLabel-এ আপনার নিশ্চিতকরণে বার্তা পাঠানো হয়েছে"
-            else "বার্তা পাঠানো হয়নি। চ্যাট, খসড়া বা Send বোতাম মেলেনি; নিজে যাচাই করুন।"
-        )
+        val status = if (success) {
+            "$appLabel-এ Send বোতাম চাপা হয়েছে; delivery status অ্যাপে যাচাই করুন।"
+        } else {
+            "বার্তা পাঠানো হয়নি। সঠিক চ্যাট, খসড়া ও Send বোতাম মেলেনি; নিজে যাচাই করুন।"
+        }
+        showSendStatus(status)
+        if (running.get()) updateNotification(status)
     }
 
     private fun cancelPendingSend() {
         getSharedPreferences("nevi_pending_send", Context.MODE_PRIVATE).edit().clear().apply()
         getSystemService(NotificationManager::class.java).cancel(SEND_CONFIRMATION_NOTIFICATION_ID)
+        showSendStatus("বার্তা পাঠানোর অনুরোধ বাতিল করা হয়েছে")
         if (running.get()) updateNotification("বার্তা পাঠানোর অনুরোধ বাতিল করা হয়েছে")
+    }
+
+    private fun showSendStatus(message: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        val notification = NotificationCompat.Builder(this, SEND_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setContentTitle("NEVI: বার্তার অবস্থা")
+            .setContentText(message)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .build()
+        manager.notify(SEND_CONFIRMATION_NOTIFICATION_ID, notification)
     }
 
     private fun startAudioCapture() {
