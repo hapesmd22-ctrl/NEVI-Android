@@ -79,6 +79,7 @@ import com.nevi.assistant.ai.AiTurn
 import com.nevi.assistant.ai.ApiKeyVault
 import com.nevi.assistant.ai.GeminiVoice
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 private val Night = Color(0xFF080B14)
 private val Panel = Color(0xFF121A2A)
@@ -101,12 +102,18 @@ fun NEVIApp() {
     var prompt by remember { mutableStateOf("") }
     var showStatus by remember { mutableStateOf(false) }
     var connectionStatus by remember { mutableStateOf("Gemini বা Groq API Key সেট করুন") }
-    var liveCallActive by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    var liveCallActive by remember { mutableStateOf(context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).getBoolean("active", false)) }
     var selectedProvider by remember { mutableStateOf(ApiKeyVault.getProvider(context)) }
     val scope = rememberCoroutineScope()
     val messages = remember {
         mutableStateListOf(ChatMessage("আসসালামু আলাইকুম! আমি NEVI। কীভাবে সাহায্য করতে পারি?", false))
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            liveCallActive = context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).getBoolean("active", false)
+            delay(1000L)
+        }
     }
 
     val submitMessage: (String) -> Unit = { raw ->
@@ -213,6 +220,7 @@ fun NEVIApp() {
             val serviceIntent = Intent(context, LiveCallService::class.java).setAction(LiveCallService.ACTION_START)
             context.startForegroundService(serviceIntent)
             liveCallActive = true
+            context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).edit().putBoolean("active", true).apply()
             connectionStatus = "Gemini Live কল সংযোগ হচ্ছে…"
         }
     }
@@ -254,6 +262,7 @@ fun NEVIApp() {
     val onEndLiveCall: () -> Unit = {
         context.startService(Intent(context, LiveCallService::class.java).setAction(LiveCallService.ACTION_END))
         liveCallActive = false
+        context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).edit().putBoolean("active", false).apply()
         connectionStatus = "লাইভ কল শেষ হয়েছে"
     }
 
@@ -463,7 +472,7 @@ private fun StatusPanel(modelStatus: String) {
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
-            Text("NEVI Personal AI • 1.5.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("NEVI Personal AI • 1.6.0", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Spacer(Modifier.height(4.dp))
             Text(modelStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
         }
