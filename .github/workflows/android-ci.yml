@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, nevi-foundation, nevi-02-assistant-ui, nevi-03-gemini-groq-four-tabs, nevi-04-personal-live-assistant, nevi-05-live-bubble]
+    branches: [main, nevi-foundation, nevi-02-assistant-ui, nevi-03-gemini-groq-four-tabs, nevi-04-personal-live-assistant, nevi-05-live-bubble, nevi-06-live-call-premium-icon]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -41,7 +41,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: NEVI-1.5.0-debug-apk
+          name: NEVI-1.6.0-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
