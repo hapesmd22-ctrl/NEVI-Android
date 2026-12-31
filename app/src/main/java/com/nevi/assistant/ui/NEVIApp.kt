@@ -291,7 +291,7 @@ fun NEVIApp() {
                     prompt = prompt,
                     onPromptChange = { prompt = it },
                     onSend = { submitMessage(prompt); prompt = "" },
-                    onMicClick = onMicClick,
+                    onMicClick = startSpeechRecognition,
                     onQuickPrompt = { prompt = it },
                     showStatus = showStatus,
                     modelStatus = connectionStatus,
