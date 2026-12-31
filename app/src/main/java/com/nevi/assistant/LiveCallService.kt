@@ -156,6 +156,7 @@ class LiveCallService : Service() {
                     val message = JSONObject(text)
                     if (message.has("setupComplete")) {
                         callConnected = true
+                        persistCallConnected(true)
                         startAudioCapture()
                         updateNotification("লাইভ কল সংযুক্ত — কথা বলুন")
                     }
@@ -347,7 +348,14 @@ class LiveCallService : Service() {
 
     private fun persistCallState(active: Boolean) {
         getSharedPreferences("nevi_live_call", Context.MODE_PRIVATE).edit()
-            .putBoolean("active", active).apply()
+            .putBoolean("active", active)
+            .putBoolean("connected", false)
+            .apply()
+    }
+
+    private fun persistCallConnected(connected: Boolean) {
+        getSharedPreferences("nevi_live_call", Context.MODE_PRIVATE).edit()
+            .putBoolean("connected", connected).apply()
     }
 
     private fun updateNotification(message: String) {
