@@ -237,9 +237,9 @@ class LiveCallService : Service() {
                 if (count > 0) {
                     val data = Base64.encodeToString(buffer.copyOf(count), Base64.NO_WRAP)
                     val packet = JSONObject().put("realtimeInput", JSONObject().put(
-                        "mediaChunks", JSONArray().put(JSONObject()
+                        "audio", JSONObject()
                             .put("mimeType", "audio/pcm;rate=16000")
-                            .put("data", data))
+                            .put("data", data)
                     ))
                     if (socket?.send(packet.toString()) != true) break
                 }
@@ -309,9 +309,9 @@ class LiveCallService : Service() {
                             cropped.compress(Bitmap.CompressFormat.JPEG, 62, output)
                             val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
                             val packet = JSONObject().put("realtimeInput", JSONObject().put(
-                                "mediaChunks", JSONArray().put(JSONObject()
+                                "video", JSONObject()
                                     .put("mimeType", "image/jpeg")
-                                    .put("data", encoded))
+                                    .put("data", encoded)
                             ))
                             socket?.send(packet.toString())
                             if (cropped !== bitmap) cropped.recycle()
