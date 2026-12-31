@@ -12,8 +12,8 @@ android {
         applicationId = "com.nevi.assistant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4.0-Personal-AI"
+        versionCode = 6
+        versionName = "1.5.0-Floating-Bubble"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
