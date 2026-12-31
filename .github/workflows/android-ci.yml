@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [main, nevi-foundation, nevi-02-assistant-ui, nevi-03-gemini-groq-four-tabs, nevi-04-personal-live-assistant, nevi-05-live-bubble]
+    branches: [main, nevi-foundation, nevi-02-assistant-ui, nevi-03-gemini-groq-four-tabs, nevi-04-personal-live-assistant, nevi-05-live-bubble, nevi-08-rebuild-from-1.5-baseline]
   pull_request:
-    branches: [main]
+    branches: [main, nevi-05-live-bubble]
   workflow_dispatch:
 
 permissions:
@@ -38,10 +38,10 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Build app, run unit tests and compile UI tests
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Upload debug APK
+      - name: Upload fresh-install APK
         uses: actions/upload-artifact@v4
         with:
-          name: NEVI-1.5.0-debug-apk
+          name: NEVI-1.6.0-fresh-install-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
