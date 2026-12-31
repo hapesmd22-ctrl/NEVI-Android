@@ -962,7 +962,7 @@ private fun SettingsScreen(
             ) { Text("সব অ্যাপ অনুমতি দেখুন", color = Color.White) }
             Text(permissionFeedback, color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
             Text(
-                "Accessibility চালু করলে NEVI কেবল আপনার লাইভ ভয়েস নির্দেশে Home, Back, Screenshot এবং সমর্থিত অ্যাপ খোলার মতো কাজ করতে পারবে। Android Settings-এ আপনাকেই সার্ভিসটি চালু করতে হবে। এই সংস্করণ অন্য অ্যাপের মেসেজ নিজে থেকে পাঠায় না; পাঠানোর আগে আপনার নিশ্চিতকরণ আবশ্যক.",
+                "Accessibility চালু করলে NEVI আপনার স্পষ্ট লাইভ ভয়েস নির্দেশে Home, Back, Screenshot, দৃশ্যমান non-password লেখা পড়া এবং focused text field-এ লেখা বসানো, কপি বা মুছে ফেলার চেষ্টা করতে পারবে। স্ক্রিন পড়ার অনুরোধে দৃশ্যমান লেখা Gemini-তে পাঠানো হবে। লেখা বসানো বা কপি/মুছতে শুধু নির্বাচিত field ব্যবহৃত হবে; NEVI নিজে থেকে কোনো মেসেজ Send বা Post করে না। Android Settings-এ আপনাকেই Accessibility চালু করতে হবে.",
                 color = Muted, fontSize = 10.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 18.dp)
             )
         }
