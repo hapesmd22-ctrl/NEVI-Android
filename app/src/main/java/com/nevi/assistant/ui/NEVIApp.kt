@@ -104,6 +104,7 @@ fun NEVIApp() {
     var connectionStatus by remember { mutableStateOf("Gemini বা Groq API Key সেট করুন") }
     val context = LocalContext.current
     var liveCallActive by remember { mutableStateOf(context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).getBoolean("active", false)) }
+    var liveCallConnected by remember { mutableStateOf(context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).getBoolean("connected", false)) }
     var selectedProvider by remember { mutableStateOf(ApiKeyVault.getProvider(context)) }
     val scope = rememberCoroutineScope()
     val messages = remember {
@@ -111,7 +112,9 @@ fun NEVIApp() {
     }
     LaunchedEffect(Unit) {
         while (true) {
-            liveCallActive = context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).getBoolean("active", false)
+            val livePrefs = context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE)
+            liveCallActive = livePrefs.getBoolean("active", false)
+            liveCallConnected = livePrefs.getBoolean("connected", false)
             delay(1000L)
         }
     }
@@ -252,8 +255,8 @@ fun NEVIApp() {
         }
     }
     val onShareScreen: () -> Unit = {
-        if (!liveCallActive) {
-            connectionStatus = "স্ক্রিন শেয়ার করার আগে লাইভ কল শুরু করুন"
+        if (!liveCallConnected) {
+            connectionStatus = "স্ক্রিন শেয়ার করার আগে লাইভ কল সংযুক্ত হতে দিন"
         } else {
             val manager = context.getSystemService(MediaProjectionManager::class.java)
             screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
@@ -262,7 +265,8 @@ fun NEVIApp() {
     val onEndLiveCall: () -> Unit = {
         context.startService(Intent(context, LiveCallService::class.java).setAction(LiveCallService.ACTION_END))
         liveCallActive = false
-        context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).edit().putBoolean("active", false).apply()
+        liveCallConnected = false
+        context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).edit().putBoolean("active", false).putBoolean("connected", false).apply()
         connectionStatus = "লাইভ কল শেষ হয়েছে"
     }
 
@@ -297,6 +301,7 @@ fun NEVIApp() {
                     status = connectionStatus,
                     provider = selectedProvider.label,
                     callActive = liveCallActive,
+                    callConnected = liveCallConnected,
                     onStartCall = onStartLiveCall,
                     onShareScreen = onShareScreen,
                     onEndCall = onEndLiveCall,
@@ -716,6 +721,7 @@ private fun LiveScreen(
     status: String,
     provider: String,
     callActive: Boolean,
+    callConnected: Boolean,
     onStartCall: () -> Unit,
     onShareScreen: () -> Unit,
     onEndCall: () -> Unit,
@@ -732,7 +738,7 @@ private fun LiveScreen(
         Spacer(Modifier.height(20.dp))
         Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (callActive) "কল সংযোগের চেষ্টা চলছে" else "লাইভ কল প্রস্তুত", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (callConnected) "লাইভ কল সংযুক্ত" else if (callActive) "কল সংযোগের চেষ্টা চলছে" else "লাইভ কল প্রস্তুত", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(7.dp))
                 Text(status, color = Muted, fontSize = 11.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
                 Text("Provider: $provider • Gemini Live", color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
@@ -748,11 +754,11 @@ private fun LiveScreen(
         ) { Text(if (callActive) "লাইভ কল চলছে" else "লাইভ কল শুরু করুন", color = if (callActive) Muted else Color.White, fontWeight = FontWeight.Bold) }
         Button(
             onClick = onShareScreen,
-            enabled = callActive,
+            enabled = callConnected,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF315B9A), disabledContainerColor = PanelSoft)
-        ) { Text("▣  স্ক্রিন শেয়ার করুন", color = if (callActive) Color.White else Muted) }
+        ) { Text("▣  স্ক্রিন শেয়ার করুন", color = if (callConnected) Color.White else Muted) }
         Button(
             onClick = onEndCall,
             enabled = callActive,
