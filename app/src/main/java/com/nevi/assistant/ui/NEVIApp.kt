@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.nevi.assistant.FloatingBubbleService
 import com.nevi.assistant.LiveCallService
+import com.nevi.assistant.NeviAccessibilityService
 import com.nevi.assistant.ai.AiClient
 import com.nevi.assistant.ai.AiProvider
 import com.nevi.assistant.ai.AiTurn
@@ -790,6 +791,7 @@ private fun SettingsScreen(
     var selectedVoice by remember { mutableStateOf(ApiKeyVault.getVoice(settingsContext)) }
     var selectedMode by remember { mutableStateOf(ApiKeyVault.getMode(settingsContext)) }
     var permissionFeedback by remember { mutableStateOf("প্রয়োজনীয় অনুমতিগুলো এখানে দেখা ও পরিচালনা করা যাবে।") }
+    var accessibilityEnabled by remember { mutableStateOf(NeviAccessibilityService.isEnabled(settingsContext)) }
     val permissionsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
@@ -913,10 +915,12 @@ private fun SettingsScreen(
             val micGranted = settingsContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             val overlayGranted = android.provider.Settings.canDrawOverlays(settingsContext)
             val notificationGranted = Build.VERSION.SDK_INT < 33 || settingsContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            accessibilityEnabled = NeviAccessibilityService.isEnabled(settingsContext)
             SettingRow("মাইক্রোফোন", if (micGranted) "অনুমতি দেওয়া" else "অনুমতি প্রয়োজন")
             SettingRow("নোটিফিকেশন", if (notificationGranted) "অনুমতি দেওয়া / প্রয়োজন নেই" else "অনুমতি প্রয়োজন")
             SettingRow("Floating Bubble Overlay", if (overlayGranted) "অনুমতি দেওয়া" else "অনুমতি প্রয়োজন")
             SettingRow("স্ক্রিন শেয়ার", "প্রতিবার শুরুর সময় Android সম্মতি চাইবে")
+            SettingRow("Accessibility", if (accessibilityEnabled) "সক্রিয়" else "Android Settings-এ চালু করতে হবে")
             SettingRow("ইন্টারনেট", "Manifest permission • AI সংযোগে প্রয়োজন")
             Button(
                 onClick = {
@@ -937,6 +941,18 @@ private fun SettingsScreen(
             ) { Text("Floating Bubble Overlay সেটিংস", color = Color.White) }
             Button(
                 onClick = {
+                    settingsContext.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)
+            ) { Text("NEVI Accessibility সেটিংস খুলুন", color = Color.White) }
+            Button(
+                onClick = { accessibilityEnabled = NeviAccessibilityService.isEnabled(settingsContext) },
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)
+            ) { Text("Accessibility অবস্থা রিফ্রেশ", color = Color.White) }
+            Button(
+                onClick = {
                     settingsContext.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         android.net.Uri.parse("package:" + settingsContext.packageName)))
                 },
@@ -945,7 +961,7 @@ private fun SettingsScreen(
             ) { Text("সব অ্যাপ অনুমতি দেখুন", color = Color.White) }
             Text(permissionFeedback, color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
             Text(
-                "Accessibility, Contacts, SMS, Call Log, Location ও Camera অনুমতি এই সংস্করণের বর্তমান ফিচারগুলোর জন্য প্রয়োজন নেই—তাই অকারণে চাওয়া হচ্ছে না। অন্য অ্যাপ নিয়ন্ত্রণের Accessibility ফিচার এখনো চালু করা হয়নি।",
+                "Accessibility চালু করলে NEVI কেবল আপনার লাইভ ভয়েস নির্দেশে Home, Back, Screenshot এবং সমর্থিত অ্যাপ খোলার মতো কাজ করতে পারবে। Android Settings-এ আপনাকেই সার্ভিসটি চালু করতে হবে। এই সংস্করণ অন্য অ্যাপের মেসেজ নিজে থেকে পাঠায় না; পাঠানোর আগে আপনার নিশ্চিতকরণ আবশ্যক.",
                 color = Muted, fontSize = 10.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 18.dp)
             )
         }
