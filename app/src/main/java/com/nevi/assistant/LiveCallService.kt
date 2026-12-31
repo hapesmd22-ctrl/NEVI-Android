@@ -365,6 +365,8 @@ class LiveCallService : Service() {
         val target = targets[app.trim().lowercase()] ?: error("এই messaging app-এর send confirmation এখন সমর্থিত নয়")
         runCatching { packageManager.getApplicationInfo(target.first, 0) }
             .getOrElse { error("${target.second} ইনস্টল করা নেই") }
+        val manager = getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) error("NEVI notification বন্ধ আছে; Android Settings থেকে চালু করুন")
         val prefs = getSharedPreferences("nevi_pending_send", Context.MODE_PRIVATE)
         prefs.edit()
             .putBoolean("pending", true)
@@ -374,7 +376,6 @@ class LiveCallService : Service() {
             .putLong("created_at", System.currentTimeMillis())
             .apply()
 
-        val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(SEND_CHANNEL_ID, "NEVI Message Confirmation", NotificationManager.IMPORTANCE_HIGH)
         )
