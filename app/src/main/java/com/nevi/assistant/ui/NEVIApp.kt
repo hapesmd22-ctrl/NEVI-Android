@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.nevi.assistant.FloatingBubbleService
 import com.nevi.assistant.LiveCallService
+import com.nevi.assistant.NeviAccessibilityService
 import com.nevi.assistant.ai.AiClient
 import com.nevi.assistant.ai.AiProvider
 import com.nevi.assistant.ai.AiTurn
@@ -790,6 +791,7 @@ private fun SettingsScreen(
     var selectedVoice by remember { mutableStateOf(ApiKeyVault.getVoice(settingsContext)) }
     var selectedMode by remember { mutableStateOf(ApiKeyVault.getMode(settingsContext)) }
     var permissionFeedback by remember { mutableStateOf("প্রয়োজনীয় অনুমতিগুলো এখানে দেখা ও পরিচালনা করা যাবে।") }
+    var accessibilityEnabled by remember { mutableStateOf(NeviAccessibilityService.isEnabled(settingsContext)) }
     val permissionsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
@@ -806,7 +808,7 @@ private fun SettingsScreen(
             SettingsAction("ভয়েস ও ব্যক্তিত্ব", "কণ্ঠ এবং হাসিখুশি / শিক্ষকসহ কথার ধরন বাছাই") { settingsSection = "voice" }
             SettingsAction("Floating Bubble", "অন্য অ্যাপের উপর NEVI-এর ভাসমান শর্টকাট") { settingsSection = "bubble" }
             SettingsAction("অনুমতি ও নিয়ন্ত্রণ", "মাইক্রোফোন, স্ক্রিন শেয়ার ও Android অ্যাপ সেটিংস") { settingsSection = "permissions" }
-            SettingRow("অ্যাপ সংস্করণ", "1.6.0 • Live Call & Icon")
+            SettingRow("অ্যাপ সংস্করণ", "1.7.0 • Voice Agent Foundation")
             Text(
                 "NEVI প্রয়োজন অনুযায়ী অনুমতি চাইবে। অপ্রয়োজনীয় ফোন অনুমতি একসঙ্গে চাওয়া হবে না।",
                 color = Muted, fontSize = 11.sp, lineHeight = 17.sp
@@ -860,7 +862,7 @@ private fun SettingsScreen(
         Spacer(Modifier.height(14.dp))
         SettingRow("প্রাথমিক ভাষা", "বাংলা")
         SettingRow("রঙের ধরন", "Dark futuristic")
-        SettingRow("অ্যাপ সংস্করণ", "1.6.0 • Live Call & Icon")
+        SettingRow("অ্যাপ সংস্করণ", "1.7.0 • Voice Agent Foundation")
         SettingRow("মাইক্রোফোন", "ব্যবহারের সময় অনুমতি চাইবে")
         SettingRow("ইন্টারনেট", "AI API ব্যবহারে প্রয়োজন")
         Text(
@@ -913,20 +915,23 @@ private fun SettingsScreen(
             val micGranted = settingsContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             val overlayGranted = android.provider.Settings.canDrawOverlays(settingsContext)
             val notificationGranted = Build.VERSION.SDK_INT < 33 || settingsContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            val cameraGranted = settingsContext.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             SettingRow("মাইক্রোফোন", if (micGranted) "অনুমতি দেওয়া" else "অনুমতি প্রয়োজন")
+            SettingRow("ক্যামেরা / Flashlight", if (cameraGranted) "অনুমতি দেওয়া" else "Flashlight ফিচারের জন্য অনুমতি প্রয়োজন")
             SettingRow("নোটিফিকেশন", if (notificationGranted) "অনুমতি দেওয়া / প্রয়োজন নেই" else "অনুমতি প্রয়োজন")
             SettingRow("Floating Bubble Overlay", if (overlayGranted) "অনুমতি দেওয়া" else "অনুমতি প্রয়োজন")
             SettingRow("স্ক্রিন শেয়ার", "প্রতিবার শুরুর সময় Android সম্মতি চাইবে")
+            SettingRow("Accessibility", if (accessibilityEnabled) "সক্রিয়" else "Android Settings-এ চালু করতে হবে")
             SettingRow("ইন্টারনেট", "Manifest permission • AI সংযোগে প্রয়োজন")
             Button(
                 onClick = {
-                    val requested = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                    val requested = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
                     if (Build.VERSION.SDK_INT >= 33) requested.add(Manifest.permission.POST_NOTIFICATIONS)
                     permissionsLauncher.launch(requested.toTypedArray())
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Cyan)
-            ) { Text("মাইক্রোফোন ও নোটিফিকেশন অনুমতি", color = Night) }
+            ) { Text("মাইক্রোফোন, ক্যামেরা ও নোটিফিকেশন অনুমতি", color = Night) }
             Button(
                 onClick = {
                     settingsContext.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -937,6 +942,18 @@ private fun SettingsScreen(
             ) { Text("Floating Bubble Overlay সেটিংস", color = Color.White) }
             Button(
                 onClick = {
+                    settingsContext.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)
+            ) { Text("NEVI Accessibility সেটিংস খুলুন", color = Color.White) }
+            Button(
+                onClick = { accessibilityEnabled = NeviAccessibilityService.isEnabled(settingsContext) },
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)
+            ) { Text("Accessibility অবস্থা রিফ্রেশ", color = Color.White) }
+            Button(
+                onClick = {
                     settingsContext.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         android.net.Uri.parse("package:" + settingsContext.packageName)))
                 },
@@ -945,7 +962,7 @@ private fun SettingsScreen(
             ) { Text("সব অ্যাপ অনুমতি দেখুন", color = Color.White) }
             Text(permissionFeedback, color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
             Text(
-                "Accessibility, Contacts, SMS, Call Log, Location ও Camera অনুমতি এই সংস্করণের বর্তমান ফিচারগুলোর জন্য প্রয়োজন নেই—তাই অকারণে চাওয়া হচ্ছে না। অন্য অ্যাপ নিয়ন্ত্রণের Accessibility ফিচার এখনো চালু করা হয়নি।",
+                "Accessibility চালু করলে NEVI আপনার স্পষ্ট লাইভ ভয়েস নির্দেশে Home, Back, Screenshot, দৃশ্যমান non-password লেখা পড়া এবং focused text field-এ লেখা বসানো, কপি বা মুছে ফেলার চেষ্টা করতে পারবে। স্ক্রিন পড়ার অনুরোধে দৃশ্যমান লেখা Gemini-তে পাঠানো হবে। লেখা বসানো বা কপি/মুছতে শুধু focused field ব্যবহৃত হবে। সমর্থিত messaging app-এ খসড়া তৈরির পর আলাদা notification-এ আপনার ‘পাঠান’ নিশ্চিতকরণ ছাড়া Send হবে না; ভুল চ্যাট বা লেখা মিললে NEVI পাঠাবে না। Android Settings-এ আপনাকেই Accessibility চালু করতে হবে.",
                 color = Muted, fontSize = 10.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 18.dp)
             )
         }

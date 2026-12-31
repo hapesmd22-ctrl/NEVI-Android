@@ -12,13 +12,13 @@ android {
         applicationId = "com.nevi.assistant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.6.0-Live-Call-Icon"
+        versionCode = 9
+        versionName = "1.8.0-Voice-Agent-Complete"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug { }
         release {
             isMinifyEnabled = true
             proguardFiles(
