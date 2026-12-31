@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, nevi-foundation, nevi-02-assistant-ui, nevi-03-gemini-groq-four-tabs, nevi-04-personal-live-assistant, nevi-05-live-bubble, nevi-06-live-call-premium-icon, nevi-07-voice-agent-foundation]
   pull_request:
-    branches: [main]
+    branches: [main, nevi-06-live-call-premium-icon]
   workflow_dispatch:
 
 permissions:
