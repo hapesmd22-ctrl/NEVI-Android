@@ -1,12 +1,15 @@
 package com.nevi.assistant.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Build
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.media.projection.MediaProjectionManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -69,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.nevi.assistant.FloatingBubbleService
+import com.nevi.assistant.LiveCallService
 import com.nevi.assistant.ai.AiClient
 import com.nevi.assistant.ai.AiProvider
 import com.nevi.assistant.ai.AiTurn
@@ -97,6 +101,7 @@ fun NEVIApp() {
     var prompt by remember { mutableStateOf("") }
     var showStatus by remember { mutableStateOf(false) }
     var connectionStatus by remember { mutableStateOf("Gemini বা Groq API Key সেট করুন") }
+    var liveCallActive by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var selectedProvider by remember { mutableStateOf(ApiKeyVault.getProvider(context)) }
     val scope = rememberCoroutineScope()
@@ -200,12 +205,56 @@ fun NEVIApp() {
         if (granted) startSpeechRecognition()
         else connectionStatus = "ভয়েস ব্যবহারের জন্য মাইক্রোফোন অনুমতি প্রয়োজন"
     }
-    val onMicClick: () -> Unit = {
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            startSpeechRecognition()
+    val launchLiveCall: () -> Unit = {
+        if (!ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {
+            connectionStatus = "লাইভ ভয়েসের জন্য Gemini API Key প্রয়োজন। সেটিংসে Key যোগ করুন।"
+            selectedTab = MainTab.SETTINGS
         } else {
-            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            val serviceIntent = Intent(context, LiveCallService::class.java).setAction(LiveCallService.ACTION_START)
+            context.startForegroundService(serviceIntent)
+            liveCallActive = true
+            connectionStatus = "Gemini Live কল সংযোগ হচ্ছে…"
         }
+    }
+    val liveMicPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchLiveCall()
+        else connectionStatus = "লাইভ কলের জন্য মাইক্রোফোন অনুমতি প্রয়োজন"
+    }
+    val onStartLiveCall: () -> Unit = {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            launchLiveCall()
+        } else {
+            liveMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null && liveCallActive) {
+            val shareIntent = Intent(context, LiveCallService::class.java)
+                .setAction(LiveCallService.ACTION_SHARE_SCREEN)
+                .putExtra(LiveCallService.EXTRA_RESULT_CODE, result.resultCode)
+                .putExtra(LiveCallService.EXTRA_RESULT_DATA, result.data)
+            context.startService(shareIntent)
+            connectionStatus = "স্ক্রিন শেয়ার চালু করার অনুমতি দেওয়া হয়েছে"
+        } else {
+            connectionStatus = "স্ক্রিন শেয়ার শুরু হয়নি বা অনুমতি দেওয়া হয়নি"
+        }
+    }
+    val onShareScreen: () -> Unit = {
+        if (!liveCallActive) {
+            connectionStatus = "স্ক্রিন শেয়ার করার আগে লাইভ কল শুরু করুন"
+        } else {
+            val manager = context.getSystemService(MediaProjectionManager::class.java)
+            screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+        }
+    }
+    val onEndLiveCall: () -> Unit = {
+        context.startService(Intent(context, LiveCallService::class.java).setAction(LiveCallService.ACTION_END))
+        liveCallActive = false
+        connectionStatus = "লাইভ কল শেষ হয়েছে"
     }
 
 
@@ -238,7 +287,10 @@ fun NEVIApp() {
                 MainTab.LIVE -> LiveScreen(
                     status = connectionStatus,
                     provider = selectedProvider.label,
-                    onMicClick = onMicClick,
+                    callActive = liveCallActive,
+                    onStartCall = onStartLiveCall,
+                    onShareScreen = onShareScreen,
+                    onEndCall = onEndLiveCall,
                     onOpenSettings = { selectedTab = MainTab.SETTINGS }
                 )
                 MainTab.SETTINGS -> SettingsScreen(
@@ -654,38 +706,55 @@ private fun FeatureCard(
 private fun LiveScreen(
     status: String,
     provider: String,
-    onMicClick: () -> Unit,
+    callActive: Boolean,
+    onStartCall: () -> Unit,
+    onShareScreen: () -> Unit,
+    onEndCall: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("লাইভ", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("কথা বলুন, NEVI-র উত্তর শুনুন", color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(34.dp))
+        Text("লাইভ কল", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("NEVI-এর সঙ্গে স্বাভাবিক কথোপকথন", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(26.dp))
         NeviOrb()
-        Spacer(Modifier.height(24.dp))
-        Text("লাইভ ভয়েস কথোপকথন", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "মাইক্রোফোনে চাপ দিয়ে বাংলায় কথা বলুন। কথাটি চ্যাটে পাঠানো হবে এবং AI উত্তর ভয়েসে শোনানো হবে।",
-            color = Muted, fontSize = 12.sp, lineHeight = 19.sp, textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(20.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (callActive) "কল সংযোগের চেষ্টা চলছে" else "লাইভ কল প্রস্তুত", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(7.dp))
+                Text(status, color = Muted, fontSize = 11.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
+                Text("Provider: $provider • Gemini Live", color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+        Spacer(Modifier.height(18.dp))
         Button(
-            onClick = onMicClick,
-            shape = CircleShape,
-            modifier = Modifier.size(76.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Cyan)
-        ) { Text("🎙", color = Night, fontSize = 28.sp) }
-        Spacer(Modifier.height(18.dp))
-        Text("Provider: $provider", color = Cyan, fontSize = 12.sp)
-        Text(status, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(18.dp))
-        TextButton(onClick = onOpenSettings) { Text("API Key সেটিংস", color = Cyan) }
+            onClick = onStartCall,
+            enabled = !callActive,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22B879), disabledContainerColor = PanelSoft)
+        ) { Text(if (callActive) "লাইভ কল চলছে" else "লাইভ কল শুরু করুন", color = if (callActive) Muted else Color.White, fontWeight = FontWeight.Bold) }
+        Button(
+            onClick = onShareScreen,
+            enabled = callActive,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF315B9A), disabledContainerColor = PanelSoft)
+        ) { Text("▣  স্ক্রিন শেয়ার করুন", color = if (callActive) Color.White else Muted) }
+        Button(
+            onClick = onEndCall,
+            enabled = callActive,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB83D57), disabledContainerColor = PanelSoft)
+        ) { Text("কল শেষ করুন", color = if (callActive) Color.White else Muted) }
+        Spacer(Modifier.height(14.dp))
+        TextButton(onClick = onOpenSettings) { Text("API Key ও অনুমতি সেটিংস", color = Cyan) }
         Text(
-            "নোট: ভয়েস ইনপুট Android-এর Speech Recognition সার্ভিস ব্যবহার করে; এটি ধারাবাহিক real-time streaming নয়।",
+            "লাইভ কল চালু থাকলে অ্যাপের বাইরে গেলেও নোটিফিকেশনসহ চলবে। স্ক্রিন শেয়ার প্রতিবার Android-এর নিজস্ব সম্মতি নিয়ে শুরু হয়। Force Stop বা সিস্টেমের বাধায় কল বন্ধ হতে পারে।",
             color = Muted, fontSize = 10.sp, lineHeight = 16.sp, textAlign = TextAlign.Center
         )
     }
@@ -716,7 +785,7 @@ private fun SettingsScreen(
             SettingsAction("ভয়েস ও ব্যক্তিত্ব", "কণ্ঠ এবং হাসিখুশি / শিক্ষকসহ কথার ধরন বাছাই") { settingsSection = "voice" }
             SettingsAction("Floating Bubble", "অন্য অ্যাপের উপর NEVI-এর ভাসমান শর্টকাট") { settingsSection = "bubble" }
             SettingsAction("অনুমতি ও নিয়ন্ত্রণ", "মাইক্রোফোন, স্ক্রিন শেয়ার ও Android অ্যাপ সেটিংস") { settingsSection = "permissions" }
-            SettingRow("অ্যাপ সংস্করণ", "1.5.0 • Floating Bubble")
+            SettingRow("অ্যাপ সংস্করণ", "1.6.0 • Live Call & Icon")
             Text(
                 "NEVI প্রয়োজন অনুযায়ী অনুমতি চাইবে। অপ্রয়োজনীয় ফোন অনুমতি একসঙ্গে চাওয়া হবে না।",
                 color = Muted, fontSize = 11.sp, lineHeight = 17.sp
@@ -770,7 +839,7 @@ private fun SettingsScreen(
         Spacer(Modifier.height(14.dp))
         SettingRow("প্রাথমিক ভাষা", "বাংলা")
         SettingRow("রঙের ধরন", "Dark futuristic")
-        SettingRow("অ্যাপ সংস্করণ", "1.5.0 • Floating Bubble")
+        SettingRow("অ্যাপ সংস্করণ", "1.6.0 • Live Call & Icon")
         SettingRow("মাইক্রোফোন", "ব্যবহারের সময় অনুমতি চাইবে")
         SettingRow("ইন্টারনেট", "AI API ব্যবহারে প্রয়োজন")
         Text(
