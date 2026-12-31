@@ -3,6 +3,8 @@ package com.nevi.assistant
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
@@ -67,6 +69,29 @@ class NeviAccessibilityService : AccessibilityService() {
         return output.toString().trim().takeIf { it.isNotBlank() }
     }
 
+    // Clears only the focused, non-password editable field.
+    private fun clearFocusedField(): Boolean = typeIntoFocusedField("")
+
+    // Copies the full text of the focused, non-password field to Android's clipboard.
+    private fun copyFocusedField(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        try {
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            try {
+                if (focused.isPassword) return false
+                val value = focused.text?.toString().orEmpty()
+                if (value.isBlank()) return false
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("NEVI copied text", value))
+                return true
+            } finally {
+                focused.recycle()
+            }
+        } finally {
+            root.recycle()
+        }
+    }
+
     // Fills only the currently focused, non-password editable field; never submits it.
     private fun typeIntoFocusedField(text: String): Boolean {
         val clean = text.trim().take(2000)
@@ -113,6 +138,10 @@ class NeviAccessibilityService : AccessibilityService() {
         fun readScreen(): String? = serviceInstance?.readVisibleScreen()
 
         fun typeText(text: String): Boolean = serviceInstance?.typeIntoFocusedField(text) == true
+
+        fun clearFocusedText(): Boolean = serviceInstance?.clearFocusedField() == true
+
+        fun copyFocusedText(): Boolean = serviceInstance?.copyFocusedField() == true
 
         fun perform(action: String): Boolean {
             val service = serviceInstance ?: return false
