@@ -88,6 +88,55 @@ class NeviAccessibilityService : AccessibilityService() {
         }
     }
 
+    // Sends only after the user confirms from NEVI's notification. The active app,
+    // focused draft text, and a clearly labelled Send control must all match.
+    private fun clickSendForMessage(targetPackage: String, message: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        try {
+            if (root.packageName?.toString() != targetPackage) return false
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            try {
+                if (focused.isPassword || focused.text?.toString()?.trim() != message.trim()) return false
+            } finally {
+                focused.recycle()
+            }
+
+            val sendLabels = setOf("send", "send message", "send now", "পাঠান", "বার্তা পাঠান")
+            val sendIds = setOf("send", "send_button", "chat_send_button", "sendbutton")
+            fun findSend(node: AccessibilityNodeInfo?, parent: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                if (node == null) return null
+                val label = listOf(
+                    node.text?.toString().orEmpty(),
+                    node.contentDescription?.toString().orEmpty()
+                ).map { it.trim().lowercase() }
+                val viewId = node.viewIdResourceName?.substringAfterLast('/')?.lowercase().orEmpty()
+                val matches = label.any { it in sendLabels } || viewId in sendIds
+                if (matches) {
+                    if (node.isClickable) return AccessibilityNodeInfo.obtain(node)
+                    if (parent?.isClickable == true) return AccessibilityNodeInfo.obtain(parent)
+                }
+                for (index in 0 until node.childCount) {
+                    val child = node.getChild(index)
+                    val found = findSend(child, node)
+                    child?.recycle()
+                    if (found != null) return found
+                }
+                return null
+            }
+
+            val sendNode = findSend(root, null) ?: return false
+            return try {
+                sendNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } finally {
+                sendNode.recycle()
+            }
+        } catch (_: Exception) {
+            return false
+        } finally {
+            root.recycle()
+        }
+    }
+
     // Copies the full text of the focused, non-password field to Android's clipboard.
     private fun copyFocusedField(): Boolean {
         val root = rootInActiveWindow ?: return false
@@ -158,6 +207,9 @@ class NeviAccessibilityService : AccessibilityService() {
         fun clearFocusedText(): Boolean = serviceInstance?.clearFocusedField() == true
 
         fun copyFocusedText(): Boolean = serviceInstance?.copyFocusedField() == true
+
+        fun confirmSend(targetPackage: String, message: String): Boolean =
+            serviceInstance?.clickSendForMessage(targetPackage, message) == true
 
         fun perform(action: String): Boolean {
             val service = serviceInstance ?: return false
