@@ -34,6 +34,14 @@ class AssistantUiTest {
     }
 
     @Test
+    fun floatingBubbleSettingsExplainsOverlayPermissionAndControls() {
+        composeRule.onNodeWithText("সেটিংস").performClick()
+        composeRule.onNodeWithText("Floating Bubble").performClick()
+        composeRule.onNodeWithText("NEVI Floating Bubble").assertIsDisplayed()
+        composeRule.onNodeWithText("Floating Bubble বন্ধ করুন").assertIsDisplayed()
+    }
+
+    @Test
     fun quickPromptPrefillsComposerAndCanBeSent() {
         composeRule.onNodeWithText("চ্যাট").performClick()
         composeRule.onNodeWithText("একটি লেখা তৈরি করো").performClick()
