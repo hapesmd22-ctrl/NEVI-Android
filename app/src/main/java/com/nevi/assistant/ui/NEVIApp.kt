@@ -774,6 +774,12 @@ private fun SettingsScreen(
     var settingsSection by remember { mutableStateOf("main") }
     var selectedVoice by remember { mutableStateOf(ApiKeyVault.getVoice(settingsContext)) }
     var selectedMode by remember { mutableStateOf(ApiKeyVault.getMode(settingsContext)) }
+    var permissionFeedback by remember { mutableStateOf("প্রয়োজনীয় অনুমতিগুলো এখানে দেখা ও পরিচালনা করা যাবে।") }
+    val permissionsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        permissionFeedback = if (results.values.all { it }) "নির্বাচিত অনুমতিগুলো অনুমোদিত হয়েছে।" else "কিছু অনুমতি দেওয়া হয়নি। Android Settings থেকে পরিবর্তন করতে পারবেন।"
+    }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
@@ -887,19 +893,46 @@ private fun SettingsScreen(
             ) { Text("Floating Bubble বন্ধ করুন", color = Color.White) }
             Text("চালু থাকলে স্থায়ী নোটিফিকেশন দেখা যাবে। নোটিফিকেশন থেকেও Bubble বন্ধ করা যাবে।", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
         } else if (settingsSection == "permissions") {
-            Text("Android অনুমতি", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("মাইক্রোফোন: লাইভ ভয়েস চালু করলে Android অনুমতি চাইবে।", color = Muted, fontSize = 12.sp)
-            Text("স্ক্রিন শেয়ার: Android-এর নিজস্ব সম্মতি স্ক্রিন ছাড়া স্ক্রিন দেখা যাবে না।", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-            Text("অন্য অ্যাপ নিয়ন্ত্রণ: Accessibility অনুমতি আলাদাভাবে চালু করতে হয়; এই সংস্করণে স্বয়ংক্রিয়ভাবে কোনো অ্যাপের ভিতরে কাজ করার দাবি করা হচ্ছে না।", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Android অনুমতি ও নিয়ন্ত্রণ", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("NEVI কেবল চালু করা ফিচারের জন্য প্রয়োজনীয় অনুমতি ব্যবহার করবে। Android-এর নিরাপত্তার কারণে সব অনুমতি একসঙ্গে বা নীরবে দেওয়া যায় না।", color = Muted, fontSize = 11.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+            val micGranted = settingsContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val overlayGranted = android.provider.Settings.canDrawOverlays(settingsContext)
+            val notificationGranted = Build.VERSION.SDK_INT < 33 || settingsContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            SettingRow("মাইক্রোফোন", if (micGranted) "অনুমতি দেওয়া" else "অনুমতি প্রয়োজন")
+            SettingRow("নোটিফিকেশন", if (notificationGranted) "অনুমতি দেওয়া / প্রয়োজন নেই" else "অনুমতি প্রয়োজন")
+            SettingRow("Floating Bubble Overlay", if (overlayGranted) "অনুমতি দেওয়া" else "অনুমতি প্রয়োজন")
+            SettingRow("স্ক্রিন শেয়ার", "প্রতিবার শুরুর সময় Android সম্মতি চাইবে")
+            SettingRow("ইন্টারনেট", "Manifest permission • AI সংযোগে প্রয়োজন")
             Button(
                 onClick = {
-                    val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:" + settingsContext.packageName))
-                    settingsContext.startActivity(intent)
+                    val requested = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= 33) requested.add(Manifest.permission.POST_NOTIFICATIONS)
+                    permissionsLauncher.launch(requested.toTypedArray())
                 },
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Cyan)
-            ) { Text("Android App Permission Settings খুলুন", color = Night) }
+            ) { Text("মাইক্রোফোন ও নোটিফিকেশন অনুমতি", color = Night) }
+            Button(
+                onClick = {
+                    settingsContext.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + settingsContext.packageName)))
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)
+            ) { Text("Floating Bubble Overlay সেটিংস", color = Color.White) }
+            Button(
+                onClick = {
+                    settingsContext.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + settingsContext.packageName)))
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)
+            ) { Text("সব অ্যাপ অনুমতি দেখুন", color = Color.White) }
+            Text(permissionFeedback, color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+            Text(
+                "Accessibility, Contacts, SMS, Call Log, Location ও Camera অনুমতি এই সংস্করণের বর্তমান ফিচারগুলোর জন্য প্রয়োজন নেই—তাই অকারণে চাওয়া হচ্ছে না। অন্য অ্যাপ নিয়ন্ত্রণের Accessibility ফিচার এখনো চালু করা হয়নি।",
+                color = Muted, fontSize = 10.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 18.dp)
+            )
         }
     }
 }
