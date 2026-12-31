@@ -12,13 +12,15 @@ android {
         applicationId = "com.nevi.assistant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.5.0-Floating-Bubble"
+        versionCode = 7
+        versionName = "1.6.0-Voice-Agent-Rebuild"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        // Fresh-install debug package keeps the production applicationId.
+        // It must be installed only after removing the differently signed old app.
+        debug { }
         release {
             isMinifyEnabled = true
             proguardFiles(
