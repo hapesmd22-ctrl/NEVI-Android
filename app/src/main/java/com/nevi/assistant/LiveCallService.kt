@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.AudioFormat
@@ -139,19 +141,20 @@ class LiveCallService : Service() {
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val setup = JSONObject().put("setup", JSONObject()
-                    .put("model", "models/gemini-3.8-live")
+                    .put("model", "models/gemini-live-1")
                     .put("generationConfig", JSONObject()
                         .put("responseModalities", JSONArray().put("AUDIO"))
                         .put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
                             .put("prebuiltVoiceConfig", JSONObject().put("voiceName", ApiKeyVault.getVoice(applicationContext))))))
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject()
-                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}। ব্যবহারকারী স্পষ্টভাবে ফোনে কোনো কাজ করতে বললে ঘোষিত tool ব্যবহার করবে। কাজ সফল হয়েছে বলার আগে tool result দেখবে। মেসেজ পাঠানো, পোস্ট করা, বা কিছু মুছে ফেলার আগে ব্যবহারকারীর চূড়ান্ত নিশ্চিতকরণ চাইবে।"))))
+                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}। ব্যবহারকারী স্পষ্টভাবে ফোনে কোনো কাজ করতে বললে ঘোষিত tool ব্যবহার করবে। Flashlight কেবল ব্যবহারকারীর স্পষ্ট চালু/বন্ধ নির্দেশে বদলাবে। কাজ সফল হয়েছে বলার আগে tool result দেখবে। মেসেজ পাঠানো, পোস্ট করা, বা কিছু মুছে ফেলার আগে ব্যবহারকারীর চূড়ান্ত নিশ্চিতকরণ চাইবে।"))))
                     .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
                         .put(JSONObject().put("name", "go_home").put("description", "ব্যবহারকারীর অনুরোধে Home screen-এ যাবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                         .put(JSONObject().put("name", "go_back").put("description", "ব্যবহারকারীর অনুরোধে Back করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                         .put(JSONObject().put("name", "take_screenshot").put("description", "ব্যবহারকারীর অনুরোধে screenshot নেবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                         .put(JSONObject().put("name", "open_app").put("description", "সমর্থিত ইনস্টল করা অ্যাপ খুলবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("app", JSONObject().put("type", "STRING").put("description", "youtube, whatsapp, facebook, telegram, messenger, imo, instagram, chrome, settings"))).put("required", JSONArray().put("app"))))
                         .put(JSONObject().put("name", "search_youtube").put("description", "YouTube-এ ব্যবহারকারীর বলা ভিডিও বা বিষয় খুঁজবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("query", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("query"))))
+                        .put(JSONObject().put("name", "set_flashlight").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে ফোনের Flashlight চালু বা বন্ধ করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("enabled", JSONObject().put("type", "BOOLEAN"))).put("required", JSONArray().put("enabled"))))
                     )))
                 )
                 webSocket.send(setup.toString())
@@ -249,6 +252,18 @@ class LiveCallService : Service() {
                         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(launch)
                         "$app খোলা হয়েছে"
+                    }
+                    "set_flashlight" -> {
+                        val enabled = args.optBoolean("enabled", false)
+                        val cameraManager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                        val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                            cameraManager.getCameraCharacteristics(id)
+                                .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                        } ?: error("এই ফোনে Flashlight hardware পাওয়া যায়নি")
+                        cameraManager.setTorchMode(cameraId, enabled)
+                        getSharedPreferences("nevi_device_controls", Context.MODE_PRIVATE)
+                            .edit().putBoolean("flashlight_on", enabled).apply()
+                        if (enabled) "Flashlight চালু হয়েছে" else "Flashlight বন্ধ হয়েছে"
                     }
                     "search_youtube" -> {
                         val query = args.optString("query").trim()
