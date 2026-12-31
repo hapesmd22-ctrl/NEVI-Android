@@ -147,7 +147,7 @@ class LiveCallService : Service() {
                         .put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
                             .put("prebuiltVoiceConfig", JSONObject().put("voiceName", ApiKeyVault.getVoice(applicationContext))))))
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject()
-                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}। ব্যবহারকারী স্পষ্টভাবে ফোনে কোনো কাজ করতে বললে ঘোষিত tool ব্যবহার করবে। Flashlight কেবল ব্যবহারকারীর স্পষ্ট চালু/বন্ধ নির্দেশে বদলাবে। কাজ সফল হয়েছে বলার আগে tool result দেখবে। কেবল read_screen নির্দেশ পেলে তখনই দৃশ্যমান non-password লেখা পড়বে; কেবল type_text নির্দেশ পেলে focused input field-এ লেখা বসাবে। কোনো Send/Post/Enter action নিজে থেকে করবে না।"))))
+                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}। ব্যবহারকারী স্পষ্টভাবে ফোনে কোনো কাজ করতে বললে ঘোষিত tool ব্যবহার করবে। Flashlight কেবল ব্যবহারকারীর স্পষ্ট চালু/বন্ধ নির্দেশে বদলাবে। কাজ সফল হয়েছে বলার আগে tool result দেখবে। কেবল read_screen নির্দেশ পেলে তখনই দৃশ্যমান non-password লেখা পড়বে; কেবল type_text, clear_focused_text বা copy_focused_text নির্দেশ পেলে focused non-password field-এ কাজ করবে। কোনো Send/Post/Enter action নিজে থেকে করবে না।"))))
                     .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
                         .put(JSONObject().put("name", "go_home").put("description", "ব্যবহারকারীর অনুরোধে Home screen-এ যাবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                         .put(JSONObject().put("name", "go_back").put("description", "ব্যবহারকারীর অনুরোধে Back করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
@@ -157,6 +157,8 @@ class LiveCallService : Service() {
                         .put(JSONObject().put("name", "set_flashlight").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে ফোনের Flashlight চালু বা বন্ধ করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("enabled", JSONObject().put("type", "BOOLEAN"))).put("required", JSONArray().put("enabled"))))
                         .put(JSONObject().put("name", "read_screen").put("description", "ব্যবহারকারী স্পষ্টভাবে চাইলে বর্তমান স্ক্রিনের দৃশ্যমান non-password লেখা পড়বে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                         .put(JSONObject().put("name", "type_text").put("description", "ব্যবহারকারীর বলা লেখা বর্তমানে focused editable field-এ বসাবে; কোনো Send বা Submit করবে না").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("text", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("text"))))
+                        .put(JSONObject().put("name", "clear_focused_text").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে focused non-password text field খালি করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
+                        .put(JSONObject().put("name", "copy_focused_text").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে focused non-password field-এর লেখা clipboard-এ কপি করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                     )))
                 )
                 webSocket.send(setup.toString())
@@ -267,6 +269,18 @@ class LiveCallService : Service() {
                             "কোনো উপযুক্ত focused text field পাওয়া যায়নি। Password field-এ লেখা বসানো হয় না।"
                         }
                         "লেখা focused field-এ বসানো হয়েছে; কোনো মেসেজ পাঠানো হয়নি"
+                    }
+                    "clear_focused_text" -> {
+                        check(NeviAccessibilityService.clearFocusedText()) {
+                            "কোনো উপযুক্ত focused non-password text field পাওয়া যায়নি"
+                        }
+                        "Focused text field খালি করা হয়েছে"
+                    }
+                    "copy_focused_text" -> {
+                        check(NeviAccessibilityService.copyFocusedText()) {
+                            "কপি করার মতো focused non-password text পাওয়া যায়নি"
+                        }
+                        "Focused field-এর লেখা clipboard-এ কপি করা হয়েছে"
                     }
                     "set_flashlight" -> {
                         val enabled = args.optBoolean("enabled", false)
