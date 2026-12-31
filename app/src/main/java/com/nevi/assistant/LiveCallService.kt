@@ -147,7 +147,7 @@ class LiveCallService : Service() {
                         .put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
                             .put("prebuiltVoiceConfig", JSONObject().put("voiceName", ApiKeyVault.getVoice(applicationContext))))))
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject()
-                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}। ব্যবহারকারী স্পষ্টভাবে ফোনে কোনো কাজ করতে বললে ঘোষিত tool ব্যবহার করবে। Flashlight কেবল ব্যবহারকারীর স্পষ্ট চালু/বন্ধ নির্দেশে বদলাবে। কাজ সফল হয়েছে বলার আগে tool result দেখবে। মেসেজ পাঠানো, পোস্ট করা, বা কিছু মুছে ফেলার আগে ব্যবহারকারীর চূড়ান্ত নিশ্চিতকরণ চাইবে।"))))
+                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}। ব্যবহারকারী স্পষ্টভাবে ফোনে কোনো কাজ করতে বললে ঘোষিত tool ব্যবহার করবে। Flashlight কেবল ব্যবহারকারীর স্পষ্ট চালু/বন্ধ নির্দেশে বদলাবে। কাজ সফল হয়েছে বলার আগে tool result দেখবে। কেবল read_screen নির্দেশ পেলে তখনই দৃশ্যমান non-password লেখা পড়বে; কেবল type_text নির্দেশ পেলে focused input field-এ লেখা বসাবে। কোনো Send/Post/Enter action নিজে থেকে করবে না।"))))
                     .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
                         .put(JSONObject().put("name", "go_home").put("description", "ব্যবহারকারীর অনুরোধে Home screen-এ যাবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                         .put(JSONObject().put("name", "go_back").put("description", "ব্যবহারকারীর অনুরোধে Back করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
@@ -155,6 +155,8 @@ class LiveCallService : Service() {
                         .put(JSONObject().put("name", "open_app").put("description", "সমর্থিত ইনস্টল করা অ্যাপ খুলবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("app", JSONObject().put("type", "STRING").put("description", "youtube, whatsapp, facebook, telegram, messenger, imo, instagram, chrome, settings"))).put("required", JSONArray().put("app"))))
                         .put(JSONObject().put("name", "search_youtube").put("description", "YouTube-এ ব্যবহারকারীর বলা ভিডিও বা বিষয় খুঁজবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("query", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("query"))))
                         .put(JSONObject().put("name", "set_flashlight").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে ফোনের Flashlight চালু বা বন্ধ করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("enabled", JSONObject().put("type", "BOOLEAN"))).put("required", JSONArray().put("enabled"))))
+                        .put(JSONObject().put("name", "read_screen").put("description", "ব্যবহারকারী স্পষ্টভাবে চাইলে বর্তমান স্ক্রিনের দৃশ্যমান non-password লেখা পড়বে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
+                        .put(JSONObject().put("name", "type_text").put("description", "ব্যবহারকারীর বলা লেখা বর্তমানে focused editable field-এ বসাবে; কোনো Send বা Submit করবে না").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("text", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("text"))))
                     )))
                 )
                 webSocket.send(setup.toString())
@@ -252,6 +254,19 @@ class LiveCallService : Service() {
                         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(launch)
                         "$app খোলা হয়েছে"
+                    }
+                    "read_screen" -> {
+                        val screenText = NeviAccessibilityService.readScreen()
+                            ?: error("স্ক্রিন পড়া যায়নি। NEVI Accessibility চালু আছে কি না দেখুন এবং দৃশ্যমান স্ক্রিন খুলুন।")
+                        JSONObject().put("screen_text", screenText)
+                    }
+                    "type_text" -> {
+                        val textToType = args.optString("text")
+                        require(textToType.isNotBlank()) { "লেখার জন্য text খালি" }
+                        check(NeviAccessibilityService.typeText(textToType)) {
+                            "কোনো উপযুক্ত focused text field পাওয়া যায়নি। Password field-এ লেখা বসানো হয় না।"
+                        }
+                        "লেখা focused field-এ বসানো হয়েছে; কোনো মেসেজ পাঠানো হয়নি"
                     }
                     "set_flashlight" -> {
                         val enabled = args.optBoolean("enabled", false)
