@@ -121,6 +121,7 @@ class LiveCallService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         running.set(true)
+        persistCallState(true)
     }
 
     private fun startLiveConnection() {
@@ -274,8 +275,9 @@ class LiveCallService : Service() {
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-            val width = minOf(metrics.widthPixels, 720)
-            val height = (metrics.heightPixels.toFloat() * width / metrics.widthPixels).toInt().coerceAtLeast(1)
+            val scale = minOf(1f, 768f / maxOf(metrics.widthPixels, metrics.heightPixels).toFloat())
+            val width = (metrics.widthPixels * scale).toInt().coerceAtLeast(1)
+            val height = (metrics.heightPixels * scale).toInt().coerceAtLeast(1)
             val density = metrics.densityDpi
             val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             imageReader = reader
@@ -330,16 +332,22 @@ class LiveCallService : Service() {
     private fun stopScreenShare() {
         frameRunnable?.let { projectionHandler?.removeCallbacks(it) }
         frameRunnable = null
+        val oldProjection = projection
+        projection = null
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
         runCatching { imageReader?.close() }
         imageReader = null
-        runCatching { projection?.stop() }
-        projection = null
+        runCatching { oldProjection?.stop() }
         projectionThread?.quitSafely()
         projectionThread = null
         projectionHandler = null
         if (running.get()) updateNotification("লাইভ কল চলছে • স্ক্রিন শেয়ার বন্ধ")
+    }
+
+    private fun persistCallState(active: Boolean) {
+        getSharedPreferences("nevi_live_call", Context.MODE_PRIVATE).edit()
+            .putBoolean("active", active).apply()
     }
 
     private fun updateNotification(message: String) {
@@ -357,6 +365,7 @@ class LiveCallService : Service() {
 
     private fun stopCall() {
         if (!running.getAndSet(false)) return
+        persistCallState(false)
         stopScreenShare()
         runCatching { recorder?.stop() }
         runCatching { recorder?.release() }
