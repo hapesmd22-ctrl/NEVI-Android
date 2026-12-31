@@ -1,5 +1,6 @@
 package com.nevi.assistant
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -68,6 +69,16 @@ class LiveCallService : Service() {
             ACTION_END -> {
                 stopCall()
                 stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_CONFIRM_SEND -> {
+                confirmPendingSend()
+                if (!running.get()) stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            ACTION_CANCEL_SEND -> {
+                cancelPendingSend()
+                if (!running.get()) stopSelf(startId)
                 return START_NOT_STICKY
             }
             ACTION_SHARE_SCREEN -> {
@@ -147,7 +158,7 @@ class LiveCallService : Service() {
                         .put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
                             .put("prebuiltVoiceConfig", JSONObject().put("voiceName", ApiKeyVault.getVoice(applicationContext))))))
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject()
-                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}। ব্যবহারকারী স্পষ্টভাবে ফোনে কোনো কাজ করতে বললে ঘোষিত tool ব্যবহার করবে। Flashlight কেবল ব্যবহারকারীর স্পষ্ট চালু/বন্ধ নির্দেশে বদলাবে। কাজ সফল হয়েছে বলার আগে tool result দেখবে। কেবল read_screen নির্দেশ পেলে তখনই দৃশ্যমান non-password লেখা পড়বে; কেবল type_text, clear_focused_text বা copy_focused_text নির্দেশ পেলে focused non-password field-এ কাজ করবে। কোনো Send/Post/Enter action নিজে থেকে করবে না।"))))
+                        .put("text", "তুমি NEVI, ব্যবহারকারীর ব্যক্তিগত AI সহকারী। স্বাভাবিক ও সংক্ষিপ্ত বাংলায় কথা বলবে। ব্যবহারকারী কথা শেষ করলে উত্তর দেবে। ব্যক্তিত্বের ধরন: ${ApiKeyVault.getMode(applicationContext)}। ব্যবহারকারী স্পষ্টভাবে ফোনে কোনো কাজ করতে বললে ঘোষিত tool ব্যবহার করবে। Flashlight কেবল ব্যবহারকারীর স্পষ্ট চালু/বন্ধ নির্দেশে বদলাবে। কাজ সফল হয়েছে বলার আগে tool result দেখবে। কেবল read_screen নির্দেশ পেলে তখনই দৃশ্যমান non-password লেখা পড়বে; কেবল type_text, clear_focused_text বা copy_focused_text নির্দেশ পেলে focused non-password field-এ কাজ করবে। বার্তা পাঠাতে হলে আগে focused field-এ খসড়া বসিয়ে request_send_confirmation চালাবে; ব্যবহারকারী আলাদা notification-এ পাঠানোর বোতাম না চাপা পর্যন্ত কিছু পাঠাবে না। কোনো Send/Post/Enter action নিজে থেকে করবে না।"))))
                     .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
                         .put(JSONObject().put("name", "go_home").put("description", "ব্যবহারকারীর অনুরোধে Home screen-এ যাবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                         .put(JSONObject().put("name", "go_back").put("description", "ব্যবহারকারীর অনুরোধে Back করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
@@ -159,6 +170,7 @@ class LiveCallService : Service() {
                         .put(JSONObject().put("name", "type_text").put("description", "ব্যবহারকারীর বলা লেখা focused editable field-এর বর্তমান লেখা replace করে বসাবে; কোনো Send বা Submit করবে না").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("text", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("text"))))
                         .put(JSONObject().put("name", "clear_focused_text").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে focused non-password text field খালি করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                         .put(JSONObject().put("name", "copy_focused_text").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে focused non-password field-এর লেখা clipboard-এ কপি করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
+                        .put(JSONObject().put("name", "request_send_confirmation").put("description", "সমর্থিত messaging app-এ বর্তমানে focused draft-এর জন্য user-confirmation notification দেখাবে; নিজে থেকে পাঠাবে না").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("app", JSONObject().put("type", "STRING").put("description", "whatsapp, telegram, messenger, imo, instagram")).put("message", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("app").put("message"))))
                     )))
                 )
                 webSocket.send(setup.toString())
@@ -290,6 +302,14 @@ class LiveCallService : Service() {
                         }
                         "Focused field-এর লেখা clipboard-এ কপি করা হয়েছে"
                     }
+                    "request_send_confirmation" -> {
+                        val app = args.optString("app")
+                        val message = args.optString("message").trim()
+                        require(message.isNotBlank()) { "বার্তা খালি" }
+                        require(message.length <= 2000) { "বার্তা ২০০০ অক্ষরের বেশি হতে পারবে না" }
+                        requestSendConfirmation(app, message)
+                        "বার্তা প্রস্তুত। NEVI notification-এ পাঠানোর বোতাম চাপলে পাঠানো হবে; এখনো পাঠানো হয়নি।"
+                    }
                     "set_flashlight" -> {
                         val enabled = args.optBoolean("enabled", false)
                         val cameraManager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -328,6 +348,83 @@ class LiveCallService : Service() {
             socket?.send(JSONObject().put("toolResponse",
                 JSONObject().put("functionResponses", responses)).toString())
         }
+    }
+
+    private fun requestSendConfirmation(app: String, message: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) error("বার্তা পাঠানোর নিশ্চিতকরণ দেখাতে Notification permission প্রয়োজন")
+
+        val targets = mapOf(
+            "whatsapp" to ("com.whatsapp" to "WhatsApp"),
+            "telegram" to ("org.telegram.messenger" to "Telegram"),
+            "messenger" to ("com.facebook.orca" to "Messenger"),
+            "imo" to ("com.imo.android.imoim" to "IMO"),
+            "instagram" to ("com.instagram.android" to "Instagram")
+        )
+        val target = targets[app.trim().lowercase()] ?: error("এই messaging app-এর send confirmation এখন সমর্থিত নয়")
+        val prefs = getSharedPreferences("nevi_pending_send", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("pending", true)
+            .putString("package", target.first)
+            .putString("app_label", target.second)
+            .putString("message", message)
+            .putLong("created_at", System.currentTimeMillis())
+            .apply()
+
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(SEND_CHANNEL_ID, "NEVI Message Confirmation", NotificationManager.IMPORTANCE_HIGH)
+        )
+        val confirmPending = PendingIntent.getService(
+            this, 1602, Intent(this, LiveCallService::class.java).setAction(ACTION_CONFIRM_SEND),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val cancelPending = PendingIntent.getService(
+            this, 1603, Intent(this, LiveCallService::class.java).setAction(ACTION_CANCEL_SEND),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val body = "অ্যাপ: ${target.second}\nবার্তা:\n$message\n\nআপনি সঠিক চ্যাট ও লেখা যাচাই করে ‘পাঠান’ চাপলে তবেই NEVI পাঠানোর চেষ্টা করবে। ২ মিনিটের মধ্যে নিশ্চিত না করলে অনুরোধ বাতিল হবে।"
+        val notification = NotificationCompat.Builder(this, SEND_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setContentTitle("NEVI: বার্তা পাঠানোর আগে নিশ্চিত করুন")
+            .setContentText("অ্যাপ: ${target.second} • এখনো পাঠানো হয়নি")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(android.R.drawable.ic_menu_send, "পাঠান", confirmPending)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "বাতিল", cancelPending)
+            .build()
+        manager.notify(SEND_CONFIRMATION_NOTIFICATION_ID, notification)
+    }
+
+    private fun confirmPendingSend() {
+        val prefs = getSharedPreferences("nevi_pending_send", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("pending", false)) {
+            getSystemService(NotificationManager::class.java).cancel(SEND_CONFIRMATION_NOTIFICATION_ID)
+            updateNotification("পাঠানোর কোনো pending অনুরোধ নেই")
+            return
+        }
+        val createdAt = prefs.getLong("created_at", 0L)
+        val targetPackage = prefs.getString("package", "").orEmpty()
+        val message = prefs.getString("message", "").orEmpty()
+        val appLabel = prefs.getString("app_label", "অ্যাপ").orEmpty()
+        prefs.edit().clear().apply()
+        getSystemService(NotificationManager::class.java).cancel(SEND_CONFIRMATION_NOTIFICATION_ID)
+
+        val success = System.currentTimeMillis() - createdAt <= 120_000L &&
+            targetPackage.isNotBlank() && message.isNotBlank() &&
+            NeviAccessibilityService.confirmSend(targetPackage, message)
+        updateNotification(
+            if (success) "$appLabel-এ আপনার নিশ্চিতকরণে বার্তা পাঠানো হয়েছে"
+            else "বার্তা পাঠানো হয়নি। চ্যাট, খসড়া বা Send বোতাম মেলেনি; নিজে যাচাই করুন।"
+        )
+    }
+
+    private fun cancelPendingSend() {
+        getSharedPreferences("nevi_pending_send", Context.MODE_PRIVATE).edit().clear().apply()
+        getSystemService(NotificationManager::class.java).cancel(SEND_CONFIRMATION_NOTIFICATION_ID)
+        if (running.get()) updateNotification("বার্তা পাঠানোর অনুরোধ বাতিল করা হয়েছে")
     }
 
     private fun startAudioCapture() {
@@ -541,10 +638,14 @@ class LiveCallService : Service() {
         const val ACTION_START = "com.nevi.assistant.action.START_LIVE_CALL"
         const val ACTION_END = "com.nevi.assistant.action.END_LIVE_CALL"
         const val ACTION_SHARE_SCREEN = "com.nevi.assistant.action.SHARE_SCREEN"
+        const val ACTION_CONFIRM_SEND = "com.nevi.assistant.action.CONFIRM_SEND"
+        const val ACTION_CANCEL_SEND = "com.nevi.assistant.action.CANCEL_SEND"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         private const val CHANNEL_ID = "nevi_live_call"
         private const val NOTIFICATION_ID = 1601
+        private const val SEND_CONFIRMATION_NOTIFICATION_ID = 1602
+        private const val SEND_CHANNEL_ID = "nevi_message_confirmation"
         private const val INPUT_RATE = 16000
         private const val OUTPUT_RATE = 24000
     }
