@@ -808,7 +808,7 @@ private fun SettingsScreen(
             SettingsAction("ভয়েস ও ব্যক্তিত্ব", "কণ্ঠ এবং হাসিখুশি / শিক্ষকসহ কথার ধরন বাছাই") { settingsSection = "voice" }
             SettingsAction("Floating Bubble", "অন্য অ্যাপের উপর NEVI-এর ভাসমান শর্টকাট") { settingsSection = "bubble" }
             SettingsAction("অনুমতি ও নিয়ন্ত্রণ", "মাইক্রোফোন, স্ক্রিন শেয়ার ও Android অ্যাপ সেটিংস") { settingsSection = "permissions" }
-            SettingRow("অ্যাপ সংস্করণ", "1.6.0 • Live Call & Icon")
+            SettingRow("অ্যাপ সংস্করণ", "1.7.0 • Voice Agent Foundation")
             Text(
                 "NEVI প্রয়োজন অনুযায়ী অনুমতি চাইবে। অপ্রয়োজনীয় ফোন অনুমতি একসঙ্গে চাওয়া হবে না।",
                 color = Muted, fontSize = 11.sp, lineHeight = 17.sp
@@ -862,7 +862,7 @@ private fun SettingsScreen(
         Spacer(Modifier.height(14.dp))
         SettingRow("প্রাথমিক ভাষা", "বাংলা")
         SettingRow("রঙের ধরন", "Dark futuristic")
-        SettingRow("অ্যাপ সংস্করণ", "1.6.0 • Live Call & Icon")
+        SettingRow("অ্যাপ সংস্করণ", "1.7.0 • Voice Agent Foundation")
         SettingRow("মাইক্রোফোন", "ব্যবহারের সময় অনুমতি চাইবে")
         SettingRow("ইন্টারনেট", "AI API ব্যবহারে প্রয়োজন")
         Text(
@@ -915,7 +915,9 @@ private fun SettingsScreen(
             val micGranted = settingsContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             val overlayGranted = android.provider.Settings.canDrawOverlays(settingsContext)
             val notificationGranted = Build.VERSION.SDK_INT < 33 || settingsContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            val cameraGranted = settingsContext.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             SettingRow("মাইক্রোফোন", if (micGranted) "অনুমতি দেওয়া" else "অনুমতি প্রয়োজন")
+            SettingRow("ক্যামেরা / Flashlight", if (cameraGranted) "অনুমতি দেওয়া" else "Flashlight ফিচারের জন্য অনুমতি প্রয়োজন")
             SettingRow("নোটিফিকেশন", if (notificationGranted) "অনুমতি দেওয়া / প্রয়োজন নেই" else "অনুমতি প্রয়োজন")
             SettingRow("Floating Bubble Overlay", if (overlayGranted) "অনুমতি দেওয়া" else "অনুমতি প্রয়োজন")
             SettingRow("স্ক্রিন শেয়ার", "প্রতিবার শুরুর সময় Android সম্মতি চাইবে")
@@ -923,13 +925,13 @@ private fun SettingsScreen(
             SettingRow("ইন্টারনেট", "Manifest permission • AI সংযোগে প্রয়োজন")
             Button(
                 onClick = {
-                    val requested = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                    val requested = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
                     if (Build.VERSION.SDK_INT >= 33) requested.add(Manifest.permission.POST_NOTIFICATIONS)
                     permissionsLauncher.launch(requested.toTypedArray())
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Cyan)
-            ) { Text("মাইক্রোফোন ও নোটিফিকেশন অনুমতি", color = Night) }
+            ) { Text("মাইক্রোফোন, ক্যামেরা ও নোটিফিকেশন অনুমতি", color = Night) }
             Button(
                 onClick = {
                     settingsContext.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
