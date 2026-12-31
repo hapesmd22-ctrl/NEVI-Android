@@ -156,7 +156,7 @@ class LiveCallService : Service() {
                         .put(JSONObject().put("name", "search_youtube").put("description", "YouTube-এ ব্যবহারকারীর বলা ভিডিও বা বিষয় খুঁজবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("query", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("query"))))
                         .put(JSONObject().put("name", "set_flashlight").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে ফোনের Flashlight চালু বা বন্ধ করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("enabled", JSONObject().put("type", "BOOLEAN"))).put("required", JSONArray().put("enabled"))))
                         .put(JSONObject().put("name", "read_screen").put("description", "ব্যবহারকারী স্পষ্টভাবে চাইলে বর্তমান স্ক্রিনের দৃশ্যমান non-password লেখা পড়বে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
-                        .put(JSONObject().put("name", "type_text").put("description", "ব্যবহারকারীর বলা লেখা বর্তমানে focused editable field-এ বসাবে; কোনো Send বা Submit করবে না").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("text", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("text"))))
+                        .put(JSONObject().put("name", "type_text").put("description", "ব্যবহারকারীর বলা লেখা focused editable field-এর বর্তমান লেখা replace করে বসাবে; কোনো Send বা Submit করবে না").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("text", JSONObject().put("type", "STRING"))).put("required", JSONArray().put("text"))))
                         .put(JSONObject().put("name", "clear_focused_text").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে focused non-password text field খালি করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                         .put(JSONObject().put("name", "copy_focused_text").put("description", "ব্যবহারকারীর স্পষ্ট নির্দেশে focused non-password field-এর লেখা clipboard-এ কপি করবে").put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
                     )))
@@ -180,7 +180,15 @@ class LiveCallService : Service() {
                     if (message.has("toolCall")) {
                         handleToolCall(message.optJSONObject("toolCall") ?: JSONObject())
                     }
-                    val parts = message.optJSONObject("serverContent")?.optJSONObject("modelTurn")?.optJSONArray("parts")
+                    val serverContent = message.optJSONObject("serverContent")
+                    if (serverContent?.optBoolean("interrupted") == true) {
+                        runCatching {
+                            player?.pause()
+                            player?.flush()
+                            player?.play()
+                        }
+                    }
+                    val parts = serverContent?.optJSONObject("modelTurn")?.optJSONArray("parts")
                     if (parts != null) {
                         for (i in 0 until parts.length()) {
                             val inline = parts.optJSONObject(i)?.optJSONObject("inlineData")
