@@ -70,7 +70,23 @@ class NeviAccessibilityService : AccessibilityService() {
     }
 
     // Clears only the focused, non-password editable field.
-    private fun clearFocusedField(): Boolean = typeIntoFocusedField("")
+    private fun clearFocusedField(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        try {
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            try {
+                if (focused.isPassword || !focused.isEditable) return false
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+                }
+                return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } finally {
+                focused.recycle()
+            }
+        } finally {
+            root.recycle()
+        }
+    }
 
     // Copies the full text of the focused, non-password field to Android's clipboard.
     private fun copyFocusedField(): Boolean {
