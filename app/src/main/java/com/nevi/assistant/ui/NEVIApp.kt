@@ -105,6 +105,8 @@ fun NEVIApp() {
     var connectionStatus by remember { mutableStateOf("Gemini বা Groq API Key সেট করুন") }
     val context = LocalContext.current
     var liveCallActive by remember { mutableStateOf(context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).getBoolean("active", false)) }
+    var voiceConversationActive by remember { mutableStateOf(false) }
+    var restartVoiceRecognition: (() -> Unit)? by remember { mutableStateOf(null) }
     var liveCallConnected by remember { mutableStateOf(context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).getBoolean("connected", false)) }
     var selectedProvider by remember { mutableStateOf(ApiKeyVault.getProvider(context)) }
     val scope = rememberCoroutineScope()
@@ -151,11 +153,11 @@ fun NEVIApp() {
                     }
                     if (!answer.startsWith("উত্তর তৈরি করা যায়নি:")) {
                         val spokenAnswer = answer.substringAfter("〕\n", answer)
-                        if (ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {
-                            runCatching { GeminiVoice.speak(context.applicationContext, spokenAnswer, ApiKeyVault.getVoice(context)) }
-                                .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; Gemini Voice ব্যর্থ: ${it.message}" }
-                        } else {
-                            connectionStatus = "উত্তর তৈরি হয়েছে। Gemini Key যোগ করলে Gemini Voice শোনা যাবে।"
+                        runCatching { LocalVoice.speak(context.applicationContext, spokenAnswer) }
+                            .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; ফোনের TTS কণ্ঠ চালু হয়নি: ${it.message}" }
+                        if (voiceConversationActive) {
+                            delay(450L)
+                            restartVoiceRecognition?.invoke()
                         }
                     }
                 }
@@ -179,6 +181,9 @@ fun NEVIApp() {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "কথা শোনা যায়নি—আবার চেষ্টা করুন"
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "মাইক্রোফোন অনুমতি প্রয়োজন"
                     else -> "ভয়েস শনাক্তকরণে সমস্যা হয়েছে (কোড $error)"
+                }
+                if (voiceConversationActive && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                    scope.launch { delay(650L); restartVoiceRecognition?.invoke() }
                 }
             }
             override fun onResults(results: Bundle?) {
@@ -217,15 +222,14 @@ fun NEVIApp() {
         else connectionStatus = "ভয়েস ব্যবহারের জন্য মাইক্রোফোন অনুমতি প্রয়োজন"
     }
     val launchLiveCall: () -> Unit = {
-        if (!ApiKeyVault.hasKey(context, AiProvider.GEMINI)) {
-            connectionStatus = "লাইভ ভয়েসের জন্য Gemini API Key প্রয়োজন। সেটিংসে Key যোগ করুন।"
+        val backupProvider = if (selectedProvider == AiProvider.GEMINI) AiProvider.GROQ else AiProvider.GEMINI
+        if (!ApiKeyVault.hasKey(context, selectedProvider) && !ApiKeyVault.hasKey(context, backupProvider)) {
+            connectionStatus = "Gemini বা Groq API Key সেট করুন।"
             selectedTab = MainTab.SETTINGS
         } else {
-            val serviceIntent = Intent(context, LiveCallService::class.java).setAction(LiveCallService.ACTION_START)
-            context.startForegroundService(serviceIntent)
-            liveCallActive = true
-            context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).edit().putBoolean("active", true).apply()
-            connectionStatus = "Gemini Live কল সংযোগ হচ্ছে…"
+            voiceConversationActive = true
+            connectionStatus = "NEVI শুনছে—কথা বলুন। উত্তর তৈরি হলে কণ্ঠে শোনাবে।"
+            startSpeechRecognition()
         }
     }
     val liveMicPermissionLauncher = rememberLauncherForActivityResult(
@@ -263,12 +267,11 @@ fun NEVIApp() {
             screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
         }
     }
+    restartVoiceRecognition = startSpeechRecognition
     val onEndLiveCall: () -> Unit = {
-        context.startService(Intent(context, LiveCallService::class.java).setAction(LiveCallService.ACTION_END))
-        liveCallActive = false
-        liveCallConnected = false
-        context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).edit().putBoolean("active", false).putBoolean("connected", false).apply()
-        connectionStatus = "লাইভ কল শেষ হয়েছে"
+        voiceConversationActive = false
+        speechRecognizer?.cancel()
+        connectionStatus = "ভয়েস কথোপকথন শেষ হয়েছে"
     }
 
 
@@ -301,10 +304,9 @@ fun NEVIApp() {
                 MainTab.LIVE -> LiveScreen(
                     status = connectionStatus,
                     provider = selectedProvider.label,
-                    callActive = liveCallActive,
-                    callConnected = liveCallConnected,
+                    callActive = voiceConversationActive,
+                    callConnected = voiceConversationActive,
                     onStartCall = onStartLiveCall,
-                    onShareScreen = onShareScreen,
                     onEndCall = onEndLiveCall,
                     onOpenSettings = { selectedTab = MainTab.SETTINGS }
                 )
@@ -724,7 +726,6 @@ private fun LiveScreen(
     callActive: Boolean,
     callConnected: Boolean,
     onStartCall: () -> Unit,
-    onShareScreen: () -> Unit,
     onEndCall: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -732,17 +733,17 @@ private fun LiveScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("লাইভ কল", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("NEVI-এর সঙ্গে স্বাভাবিক কথোপকথন", color = Muted, fontSize = 13.sp)
+        Text("ভয়েস কথোপকথন", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("মাইক → AI উত্তর → কণ্ঠে শোনা → আবার মাইক", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(26.dp))
         NeviOrb()
         Spacer(Modifier.height(20.dp))
         Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (callConnected) "লাইভ কল সংযুক্ত" else if (callActive) "কল সংযোগের চেষ্টা চলছে" else "লাইভ কল প্রস্তুত", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (callActive) "ভয়েস কথোপকথন চালু" else "ভয়েস কথোপকথন প্রস্তুত", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(7.dp))
                 Text(status, color = Muted, fontSize = 11.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
-                Text("Provider: $provider • Gemini Live", color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                Text("Provider: $provider • Speech-to-Text + AI + ফোনের TTS", color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -754,13 +755,6 @@ private fun LiveScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22B879), disabledContainerColor = PanelSoft)
         ) { Text(if (callActive) "লাইভ কল চলছে" else "লাইভ কল শুরু করুন", color = if (callActive) Muted else Color.White, fontWeight = FontWeight.Bold) }
         Button(
-            onClick = onShareScreen,
-            enabled = callConnected,
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF315B9A), disabledContainerColor = PanelSoft)
-        ) { Text("▣  স্ক্রিন শেয়ার করুন", color = if (callConnected) Color.White else Muted) }
-        Button(
             onClick = onEndCall,
             enabled = callActive,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp),
@@ -770,7 +764,7 @@ private fun LiveScreen(
         Spacer(Modifier.height(14.dp))
         TextButton(onClick = onOpenSettings) { Text("API Key ও অনুমতি সেটিংস", color = Cyan) }
         Text(
-            "লাইভ কল চালু থাকলে অ্যাপের বাইরে গেলেও নোটিফিকেশনসহ চলবে। স্ক্রিন শেয়ার প্রতিবার Android-এর নিজস্ব সম্মতি নিয়ে শুরু হয়। Force Stop বা সিস্টেমের বাধায় কল বন্ধ হতে পারে।",
+            "প্রতিটি কথার পর NEVI উত্তর তৈরি করে ফোনের Text-to-Speech দিয়ে শোনায়, তারপর আবার মাইক চালু করে। এটি Gemini Live streaming নয়; ইন্টারনেট ও API Key প্রয়োজন।",
             color = Muted, fontSize = 10.sp, lineHeight = 16.sp, textAlign = TextAlign.Center
         )
     }
