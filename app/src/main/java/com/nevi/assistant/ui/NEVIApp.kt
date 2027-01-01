@@ -808,7 +808,7 @@ private fun SettingsScreen(
             SettingsAction("ভয়েস ও ব্যক্তিত্ব", "কণ্ঠ এবং হাসিখুশি / শিক্ষকসহ কথার ধরন বাছাই") { settingsSection = "voice" }
             SettingsAction("Floating Bubble", "অন্য অ্যাপের উপর NEVI-এর ভাসমান শর্টকাট") { settingsSection = "bubble" }
             SettingsAction("অনুমতি ও নিয়ন্ত্রণ", "মাইক্রোফোন, স্ক্রিন শেয়ার ও Android অ্যাপ সেটিংস") { settingsSection = "permissions" }
-            SettingRow("অ্যাপ সংস্করণ", "1.7.0 • Voice Agent Foundation")
+            SettingRow("অ্যাপ সংস্করণ", "1.6.0 • Voice Agent Rebuild")
             Text(
                 "NEVI প্রয়োজন অনুযায়ী অনুমতি চাইবে। অপ্রয়োজনীয় ফোন অনুমতি একসঙ্গে চাওয়া হবে না।",
                 color = Muted, fontSize = 11.sp, lineHeight = 17.sp
@@ -862,7 +862,7 @@ private fun SettingsScreen(
         Spacer(Modifier.height(14.dp))
         SettingRow("প্রাথমিক ভাষা", "বাংলা")
         SettingRow("রঙের ধরন", "Dark futuristic")
-        SettingRow("অ্যাপ সংস্করণ", "1.7.0 • Voice Agent Foundation")
+        SettingRow("অ্যাপ সংস্করণ", "1.6.0 • Voice Agent Rebuild")
         SettingRow("মাইক্রোফোন", "ব্যবহারের সময় অনুমতি চাইবে")
         SettingRow("ইন্টারনেট", "AI API ব্যবহারে প্রয়োজন")
         Text(
