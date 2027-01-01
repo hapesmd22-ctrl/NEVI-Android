@@ -107,6 +107,7 @@ fun NEVIApp() {
     val context = LocalContext.current
     var liveCallActive by remember { mutableStateOf(context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).getBoolean("active", false)) }
     var voiceConversationActive by remember { mutableStateOf(false) }
+    val isVoiceConversationActive by rememberUpdatedState(voiceConversationActive)
     var restartVoiceRecognition: (() -> Unit)? by remember { mutableStateOf(null) }
     var liveCallConnected by remember { mutableStateOf(context.getSharedPreferences("nevi_live_call", android.content.Context.MODE_PRIVATE).getBoolean("connected", false)) }
     var selectedProvider by remember { mutableStateOf(ApiKeyVault.getProvider(context)) }
@@ -156,7 +157,7 @@ fun NEVIApp() {
                         val spokenAnswer = answer.substringAfter("〕\n", answer)
                         runCatching { LocalVoice.speak(context.applicationContext, spokenAnswer) }
                             .onFailure { connectionStatus = "উত্তর তৈরি হয়েছে; ফোনের TTS কণ্ঠ চালু হয়নি: ${it.message}" }
-                        if (voiceConversationActive) {
+                        if (isVoiceConversationActive) {
                             delay(450L)
                             restartVoiceRecognition?.invoke()
                         }
@@ -183,7 +184,7 @@ fun NEVIApp() {
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "মাইক্রোফোন অনুমতি প্রয়োজন"
                     else -> "ভয়েস শনাক্তকরণে সমস্যা হয়েছে (কোড $error)"
                 }
-                if (voiceConversationActive && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                if (isVoiceConversationActive && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
                     scope.launch { delay(650L); restartVoiceRecognition?.invoke() }
                 }
             }
