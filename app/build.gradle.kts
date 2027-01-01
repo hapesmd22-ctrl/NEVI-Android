@@ -12,8 +12,8 @@ android {
         applicationId = "com.nevi.assistant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.6.0-Voice-Agent-Rebuild"
+        versionCode = 8
+        versionName = "1.7.0-TTS-Voice-Conversation"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
