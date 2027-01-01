@@ -1,0 +1,3 @@
+<resources>
+    <string name="nevi_accessibility_description">NEVI Accessibility is used only for actions you explicitly request, such as reading visible non-password text, filling or clearing the focused text field, copying text, and device navigation. It does not monitor screen contents in the background.</string>
+</resources>
